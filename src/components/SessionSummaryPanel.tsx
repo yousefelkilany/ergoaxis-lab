@@ -1,7 +1,11 @@
 import React from 'react';
 import { ArrowRight, Award, RotateCcw } from 'lucide-react';
 import type { SessionRecord } from '../types/ergo';
-import { DRILL_CATALOG } from '../utils/storage';
+import {
+  calculateSkillMasteryPct,
+  DRILL_CATALOG,
+  isSessionQualifiedPass,
+} from '../utils/storage';
 
 interface SessionSummaryPanelProps {
   record: SessionRecord;
@@ -23,6 +27,12 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
   onViewProgress,
 }) => {
   const meta = DRILL_CATALOG[record.drillId];
+  const passed = isSessionQualifiedPass(record);
+  const tempo = record.speedFactor ?? 1;
+  const tightness = record.precisionFactor ?? 1;
+  const masteryPct = passed
+    ? calculateSkillMasteryPct(record.tierReached, tempo, tightness)
+    : 0;
 
   return (
     <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 max-w-2xl mx-auto">
@@ -35,12 +45,16 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
             Session Readout
           </h3>
         </div>
-        {isNewBest && (
+        {isNewBest ? (
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ea-ok)]">
             <Award className="w-4 h-4" />
             <span>New Personal Best</span>
           </div>
-        )}
+        ) : !passed ? (
+          <div className="text-xs font-mono font-medium text-[var(--ea-warn)]">
+            Tier T{record.tierStart} Not Cleared · Adjusted to T{record.tierReached.toFixed(1)}
+          </div>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-5 border-b border-[var(--ea-border)]">
@@ -72,8 +86,12 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
           <span className="block text-[11px] font-medium text-[var(--ea-text-muted)] uppercase">
             Tier Reached
           </span>
-          <span className="text-2xl font-bold font-mono tabular-nums text-[var(--ea-accent)]">
-            T{record.tierReached.toFixed(1)}
+          <span
+            className={`text-2xl font-bold font-mono tabular-nums ${
+              passed ? 'text-[var(--ea-accent)]' : 'text-[var(--ea-warn)]'
+            }`}
+          >
+            T{record.tierStart}→{record.tierReached.toFixed(1)}
           </span>
         </div>
       </div>
@@ -84,7 +102,7 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
             Speed {record.avgSpeedPxPerSec} px/s · Throughput {record.throughputBitsPerSec.toFixed(2)} bits/s · Hits {record.hits} / Miss {record.misses}
           </div>
           <div className="text-[var(--ea-text-muted)]">
-            Settings: Start T{record.tierStart} · Tempo {(record.speedFactor ?? 1).toFixed(1)}x · Tightness {(record.precisionFactor ?? 1).toFixed(1)}x
+            Settings: Start T{record.tierStart} · Tempo {tempo.toFixed(1)}x · Tightness {tightness.toFixed(1)}x · Profile Mastery {masteryPct.toFixed(1)}%
           </div>
         </div>
         <div className="flex items-center gap-2.5">

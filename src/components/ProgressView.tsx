@@ -5,6 +5,8 @@ import {
   DAILY_CIRCUIT_ORDER,
   DRILL_CATALOG,
   exportSessionsAsCsv,
+  getAxisMasteryMap,
+  isSessionQualifiedPass,
 } from '../utils/storage';
 import { RadarChart } from './RadarChart';
 
@@ -44,6 +46,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           })
           .join(' ')
       : '';
+
+  const masteryMap = getAxisMasteryMap(storage.axisCalibrations);
 
   return (
     <div className="space-y-6">
@@ -109,21 +113,31 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               Five-Axis Calibration Profile
             </h2>
             <p className="text-xs text-[var(--ea-text-muted)] mt-0.5">
-              Adaptive difficulty tier unlocked across each motor skill
+              Skill mastery scaled by Tier (1–10) × Tempo × Tightness (T10 @ 1.0x/1.0x = 62.5%)
             </p>
           </div>
           <div className="py-4">
-            <RadarChart tiers={storage.adaptiveTiers} size={260} />
+            <RadarChart values={masteryMap} size={260} />
           </div>
-          <div className="w-full grid grid-cols-2 gap-2 pt-3 border-t border-[var(--ea-border-subtle)] text-xs font-mono tabular-nums">
-            {DAILY_CIRCUIT_ORDER.map((id) => (
-              <div key={id} className="flex items-center justify-between text-[var(--ea-text-secondary)]">
-                <span>{DRILL_CATALOG[id].shortName}</span>
-                <span className="font-semibold text-[var(--ea-text)]">
-                  T{storage.adaptiveTiers[id]}
-                </span>
-              </div>
-            ))}
+          <div className="w-full space-y-1.5 pt-3 border-t border-[var(--ea-border-subtle)] text-xs font-mono tabular-nums">
+            {DAILY_CIRCUIT_ORDER.map((id) => {
+              const cal = storage.axisCalibrations[id];
+              return (
+                <div key={id} className="flex items-center justify-between text-[var(--ea-text-secondary)]">
+                  <span>{DRILL_CATALOG[id].shortName}</span>
+                  <span className="text-right">
+                    <span className="font-semibold text-[var(--ea-text)]">
+                      {cal.masteryPct.toFixed(0)}%
+                    </span>
+                    <span className="text-[11px] text-[var(--ea-text-muted)] ml-1.5">
+                      {cal.masteryPct > 0
+                        ? `(T${cal.tier.toFixed(0)} · ${cal.speedFactor.toFixed(1)}x/${cal.precisionFactor.toFixed(1)}x)`
+                        : `(Next T${storage.adaptiveTiers[id]})`}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -269,7 +283,9 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ea-border-subtle)]">
-                {storage.sessions.slice(0, 25).map((s) => (
+                {storage.sessions.slice(0, 25).map((s) => {
+                  const passed = isSessionQualifiedPass(s);
+                  return (
                   <tr key={s.id} className="hover:bg-[var(--ea-surface-alt)]/60">
                     <td className="py-3 px-6 text-xs text-[var(--ea-text-muted)] font-mono tabular-nums whitespace-nowrap">
                       {new Date(s.timestamp).toLocaleString([], {
@@ -285,8 +301,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     <td className="py-3 px-4 text-xs text-[var(--ea-text-secondary)] capitalize">
                       {s.mode}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-accent)] whitespace-nowrap">
+                    <td
+                      className={`py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap ${
+                        passed ? 'text-[var(--ea-accent)]' : 'text-[var(--ea-warn)]'
+                      }`}
+                      title={passed ? 'Tier cleared' : 'Tier not cleared'}
+                    >
                       T{s.tierStart}→{s.tierReached.toFixed(1)}
+                      {!passed ? ' (Miss)' : ''}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
                       {(s.speedFactor ?? 1).toFixed(1)}x
@@ -308,7 +330,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                       {s.isPersonalBest ? ' ★' : ''}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

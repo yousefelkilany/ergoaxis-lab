@@ -237,6 +237,11 @@ export default function App() {
       if (isFinalDailyStage) {
         setCircuitFinished(true);
       }
+    } else if (config.adaptiveMode) {
+      setConfig((prev) => ({
+        ...prev,
+        tier: nextStorage.adaptiveTiers[record.drillId],
+      }));
     }
 
     setRunState('summary');

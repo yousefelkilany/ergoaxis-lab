@@ -50,6 +50,7 @@ export interface SessionRecord {
   tierReached: number;
   speedFactor?: number;
   precisionFactor?: number;
+  passed?: boolean;
   score: number;
   accuracyPct: number;
   avgDriftPx: number;
@@ -59,6 +60,13 @@ export interface SessionRecord {
   hits: number;
   misses: number;
   isPersonalBest?: boolean;
+}
+
+export interface AxisCalibration {
+  masteryPct: number; // 0 to 100 (Tier × Tempo × Tightness)
+  tier: number;
+  speedFactor: number;
+  precisionFactor: number;
 }
 
 export interface DailyCircuitStage {
@@ -72,6 +80,7 @@ export interface DailyCircuitStage {
 export interface LabStorage {
   version: number;
   adaptiveTiers: Record<DrillId, number>;
+  axisCalibrations: Record<DrillId, AxisCalibration>;
   personalBests: Partial<Record<DrillId, SessionRecord>>;
   sessions: SessionRecord[];
   dailyStreak: number;

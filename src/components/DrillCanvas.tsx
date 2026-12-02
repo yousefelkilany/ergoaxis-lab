@@ -15,7 +15,7 @@ import {
   pointInPolygon,
   type Point2D,
 } from '../utils/drillMath';
-import { DRILL_CATALOG } from '../utils/storage';
+import { DRILL_CATALOG, getMinPassHits } from '../utils/storage';
 import type { ThemeTokens } from '../utils/theme';
 import { DrillVisualGuide } from './DrillVisualGuide';
 
@@ -43,16 +43,26 @@ function getDexterityParams(
 
 function getStabilityParams(
   tier: number,
+  speedFactor: number,
   precisionFactor: number
-): { outerRadius: number; maxDrift: number } {
+): { outerRadius: number; maxDrift: number; maxTimeMs: number } {
   return {
     outerRadius: clamp((30 - tier * 1.5) / precisionFactor, 14, 34),
     maxDrift: 6.5,
+    maxTimeMs: clamp((4400 - tier * 210) / speedFactor, 1500, 6200),
   };
+}
+
+function getDragLassoMaxTimeMs(tier: number, speedFactor: number): number {
+  return clamp((7800 - tier * 360) / speedFactor, 2600, 11500);
 }
 
 function getScrollBandHalf(tier: number, precisionFactor: number): number {
   return clamp((62 - tier * 4.2) / precisionFactor, 18, 72);
+}
+
+function getScrollMaxTimeMs(tier: number, speedFactor: number): number {
+  return clamp((6600 - tier * 310) / speedFactor, 2200, 9800);
 }
 
 interface DrillCanvasProps {
@@ -87,7 +97,7 @@ interface DexterityTarget {
   x: number;
   y: number;
   radius: number;
-  spawnTime: number;
+  spawnElapsedMs: number;
   maxTimeMs: number;
   distanceFromPrev: number;
 }
@@ -101,6 +111,8 @@ interface StabilityTarget {
   innerRadius: number;
   requiredButton: 'left' | 'right';
   phase: number;
+  spawnElapsedMs: number;
+  maxTimeMs: number;
 }
 
 interface DragDockRound {
@@ -112,6 +124,8 @@ interface DragDockRound {
   dockRadius: number;
   dragging: boolean;
   obstacles: { x: number; y: number; r: number }[];
+  spawnElapsedMs: number;
+  maxTimeMs: number;
 }
 
 interface LassoRound {
@@ -120,6 +134,8 @@ interface LassoRound {
   hazards: { x: number; y: number; r: number }[];
   lassoPoints: Point2D[];
   drawing: boolean;
+  spawnElapsedMs: number;
+  maxTimeMs: number;
 }
 
 type DragLassoState = DragDockRound | LassoRound;
@@ -131,6 +147,8 @@ interface ScrollThumbState {
   confirmAction: 'middle' | 'thumb' | 'space_or_click';
   inBandMs: number;
   lastWheelTime: number;
+  spawnElapsedMs: number;
+  maxTimeMs: number;
 }
 
 export const DrillCanvas: React.FC<DrillCanvasProps> = ({
@@ -277,7 +295,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   }, [config.drillId, config.tier, config.durationSec, runState]);
 
   // Helper initializers per drill
-  const spawnDexterityTarget = (prevPos: Point2D, tier: number, w: number, h: number): DexterityTarget => {
+  const spawnDexterityTarget = (
+    prevPos: Point2D,
+    tier: number,
+    w: number,
+    h: number,
+    elapsedMs: number
+  ): DexterityTarget => {
     const cfg = configRef.current;
     const { radius, maxTimeMs } = getDexterityParams(
       tier,
@@ -302,18 +326,27 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       x: candidate.x,
       y: candidate.y,
       radius,
-      spawnTime: performance.now(),
+      spawnElapsedMs: elapsedMs,
       maxTimeMs,
       distanceFromPrev: Math.max(radius * 2, distance(prevPos, candidate)),
     };
   };
 
-  const spawnStabilityTarget = (tier: number, w: number, h: number): StabilityTarget => {
+  const spawnStabilityTarget = (
+    tier: number,
+    w: number,
+    h: number,
+    elapsedMs: number
+  ): StabilityTarget => {
     const cfg = configRef.current;
     const pad = 90;
     const bx = pad + Math.random() * Math.max(60, w - pad * 2);
     const by = pad + Math.random() * Math.max(60, h - pad * 2);
-    const { outerRadius } = getStabilityParams(tier, cfg.precisionFactor);
+    const { outerRadius, maxTimeMs } = getStabilityParams(
+      tier,
+      cfg.speedFactor,
+      cfg.precisionFactor
+    );
     const innerRadius = clamp(outerRadius * 0.42, 4.5, 16);
     const useRight = tier >= 4 && Math.random() < 0.35;
     return {
@@ -325,18 +358,27 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       innerRadius,
       requiredButton: useRight ? 'right' : 'left',
       phase: Math.random() * Math.PI * 2,
+      spawnElapsedMs: elapsedMs,
+      maxTimeMs,
     };
   };
 
-  const spawnDragLassoRound = (roundIdx: number, tier: number, w: number, h: number): DragLassoState => {
+  const spawnDragLassoRound = (
+    roundIdx: number,
+    tier: number,
+    w: number,
+    h: number,
+    elapsedMs: number
+  ): DragLassoState => {
     const cfg = configRef.current;
+    const maxTimeMs = getDragLassoMaxTimeMs(tier, cfg.speedFactor);
     if (roundIdx % 2 === 0) {
       const leftToRight = roundIdx % 4 === 0;
       const startX = leftToRight ? w * 0.16 : w * 0.84;
       const endX = leftToRight ? w * 0.84 : w * 0.16;
       const startY = h * (0.28 + Math.random() * 0.44);
       const endY = h * (0.28 + Math.random() * 0.44);
-      const dockRadius = clamp((34 - tier * 1.7) / cfg.precisionFactor, 16, 38);
+      const dockRadius = clamp((34 - tier * 1.7) / cfg.precisionFactor, 15, 38);
 
       const midX = (startX + endX) / 2;
       const midY = (startY + endY) / 2;
@@ -346,7 +388,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         const offsetAngle = (i - (obstacleCount - 1) / 2) * 0.95;
         const ox = clamp(midX + Math.sin(offsetAngle) * 74, 140, w - 140);
         const oy = clamp(midY + (i % 2 === 0 ? -52 : 52), 70, h - 70);
-        const r = clamp(18 + tier * 1.1, 16, 32);
+        const r = clamp((18 + tier * 1.1) * Math.sqrt(cfg.precisionFactor), 15, 36);
         if (
           distance({ x: ox, y: oy }, { x: startX, y: startY }) > 68 &&
           distance({ x: ox, y: oy }, { x: endX, y: endY }) > 68
@@ -364,6 +406,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         dockRadius,
         dragging: false,
         obstacles,
+        spawnElapsedMs: elapsedMs,
+        maxTimeMs,
       };
     }
 
@@ -408,9 +452,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       }
     }
 
-    // 2. Place hazards on an outer ring with strict >= 36px edge-to-edge clearance from EVERY target
-    const baseOuterDist = clamp(132 - tier * 2.2, 108, 138);
-    const minTargetClearance = targetR + hazardR + 36;
+    // 2. Place hazards on an outer ring scaled subtly by tier & precisionFactor
+    const baseOuterDist = clamp(
+      (134 - tier * 2.6) / Math.pow(cfg.precisionFactor, 0.3),
+      96,
+      142
+    );
+    const minTargetClearance = targetR + hazardR + 34;
     for (let i = 0; i < hazardCount; i++) {
       let placed = false;
       for (let attempt = 0; attempt < 40; attempt++) {
@@ -445,12 +493,19 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       hazards,
       lassoPoints: [],
       drawing: false,
+      spawnElapsedMs: elapsedMs,
+      maxTimeMs,
     };
   };
 
-  const spawnScrollRound = (tier: number, roundIdx: number): ScrollThumbState => {
+  const spawnScrollRound = (
+    tier: number,
+    roundIdx: number,
+    elapsedMs: number
+  ): ScrollThumbState => {
     const cfg = configRef.current;
     const bandHalfWidth = getScrollBandHalf(tier, cfg.precisionFactor);
+    const maxTimeMs = getScrollMaxTimeMs(tier, cfg.speedFactor);
     const bandCenter = 150 + Math.random() * 700;
     const actions: ('middle' | 'thumb' | 'space_or_click')[] =
       tier >= 3
@@ -463,6 +518,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       confirmAction: actions[roundIdx % actions.length],
       inBandMs: 0,
       lastWheelTime: performance.now(),
+      spawnElapsedMs: elapsedMs,
+      maxTimeMs,
     };
   };
 
@@ -533,6 +590,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     st: ScrollThumbState,
     usedFallback: boolean
   ) => {
+    const cfg = configRef.current;
     const dist = Math.abs(st.needleValue - st.bandCenter);
     if (dist <= st.bandHalfWidth) {
       s.hits += 1;
@@ -540,8 +598,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       s.bestStreak = Math.max(s.bestStreak, s.streak);
       const precisionError = (dist / st.bandHalfWidth) * 3;
       s.driftSamples.push(precisionError);
-      if (configRef.current.adaptiveMode && s.streak > 0 && s.streak % 3 === 0) {
-        s.liveTier = clamp(s.liveTier + 0.5, 1, MAX_TIER);
+      if (cfg.adaptiveMode) {
+        s.liveTier = clamp(s.liveTier + (s.streak >= 2 ? 0.35 : 0.25), 1, MAX_TIER);
       }
       s.feedbacks.push({
         x: s.width * 0.5 + 110,
@@ -551,12 +609,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         createdAt: performance.now(),
       });
       s.scrollRoundsDone += 1;
-      s.scrollState = spawnScrollRound(s.liveTier, s.scrollRoundsDone);
+      s.scrollState = spawnScrollRound(s.liveTier, s.scrollRoundsDone, s.elapsedMs);
     } else {
       s.misses += 1;
       s.streak = 0;
-      if (configRef.current.adaptiveMode) {
-        s.liveTier = clamp(s.liveTier - 0.35, 1, MAX_TIER);
+      if (cfg.adaptiveMode) {
+        s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+        st.bandHalfWidth = getScrollBandHalf(s.liveTier, cfg.precisionFactor);
       }
       s.feedbacks.push({
         x: s.width * 0.5 + 110,
@@ -587,25 +646,40 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           ? s.driftSamples.reduce((a, b) => a + b, 0) / s.driftSamples.length
           : 0;
 
-      let accuracyPct = 100;
+      let accuracyPct = 0;
       if (cfg.drillId === 'path') {
         accuracyPct =
-          s.pathTotalFrames > 0 ? (s.pathOnFrames / s.pathTotalFrames) * 100 : 100;
+          s.pathTotalFrames > 0 ? (s.pathOnFrames / s.pathTotalFrames) * 100 : 0;
       } else {
         const total = s.hits + s.misses;
         accuracyPct = total > 0 ? (s.hits / total) * 100 : 0;
+      }
+
+      const minHits = getMinPassHits(cfg.drillId, cfg.durationSec);
+      const passed =
+        cfg.drillId === 'path'
+          ? s.pathTotalFrames >= 60 && accuracyPct >= 55
+          : s.hits >= minHits && accuracyPct >= 50;
+
+      let finalTier = s.liveTier;
+      if (!passed) {
+        const zeroAttempt =
+          cfg.drillId === 'path' ? accuracyPct < 20 : s.hits === 0;
+        const maxAllowedTier = Math.max(1, cfg.tier - (zeroAttempt ? 2 : 1));
+        finalTier = clamp(Math.min(s.liveTier, maxAllowedTier), 1, MAX_TIER);
       }
 
       const activeSec = Math.max(1, cfg.durationSec);
       const throughput =
         cfg.drillId === 'dexterity'
           ? s.throughputBitsTotal / activeSec
-          : (s.hits / activeSec) * (1 + s.liveTier * 0.25);
+          : (s.hits / activeSec) * (1 + finalTier * 0.25);
 
-      const tierMult = 1 + (s.liveTier - 1) * 0.12;
-      const score = Math.round(
-        (accuracyPct * 8 + s.hits * 45 + s.bestStreak * 20) * tierMult
-      );
+      const tierMult = 1 + (finalTier - 1) * 0.12;
+      const hasScoringAction = cfg.drillId === 'path' ? s.pathOnFrames > 0 : s.hits > 0;
+      const score = hasScoringAction
+        ? Math.round((accuracyPct * 8 + s.hits * 45 + s.bestStreak * 20) * tierMult)
+        : 0;
 
       onCompleteRef.current({
         id: `${cfg.drillId}_${Date.now()}`,
@@ -613,9 +687,10 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         mode: modeRef.current,
         drillId: cfg.drillId,
         tierStart: cfg.tier,
-        tierReached: Number(s.liveTier.toFixed(1)),
+        tierReached: Number(finalTier.toFixed(1)),
         speedFactor: Number(cfg.speedFactor.toFixed(1)),
         precisionFactor: Number(cfg.precisionFactor.toFixed(1)),
+        passed,
         score,
         accuracyPct: Number(accuracyPct.toFixed(1)),
         avgDriftPx: Number(avgDrift.toFixed(2)),
@@ -710,19 +785,31 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
 
         if (cfg.drillId === 'dexterity') {
           if (!s.dexTarget) {
-            s.dexTarget = spawnDexterityTarget(s.cursor, s.liveTier, s.width, s.height);
+            s.dexTarget = spawnDexterityTarget(
+              s.cursor,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
             s.nextDexPreview = spawnDexterityTarget(
               s.dexTarget,
               s.liveTier,
               s.width,
-              s.height
+              s.height,
+              s.elapsedMs
             );
-          } else if (now - s.dexTarget.spawnTime >= s.dexTarget.maxTimeMs) {
+          } else if (s.elapsedMs - s.dexTarget.spawnElapsedMs >= s.dexTarget.maxTimeMs) {
             // Timed out target
             s.misses += 1;
+            const prevStreak = s.streak;
             s.streak = 0;
             if (cfg.adaptiveMode) {
-              s.liveTier = clamp(s.liveTier - 0.3, 1, MAX_TIER);
+              s.liveTier = clamp(
+                s.liveTier - (prevStreak === 0 ? 0.45 : 0.35),
+                1,
+                MAX_TIER
+              );
             }
             s.feedbacks.push({
               x: s.dexTarget.x,
@@ -732,7 +819,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
               createdAt: now,
             });
             const nextCenter = s.nextDexPreview ?? s.dexTarget;
-            const spawned = spawnDexterityTarget(s.dexTarget, s.liveTier, s.width, s.height);
+            const spawned = spawnDexterityTarget(
+              s.dexTarget,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
             spawned.x = nextCenter.x;
             spawned.y = nextCenter.y;
             spawned.distanceFromPrev = Math.max(
@@ -740,11 +833,42 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
               distance(s.dexTarget, spawned)
             );
             s.dexTarget = spawned;
-            s.nextDexPreview = spawnDexterityTarget(spawned, s.liveTier, s.width, s.height);
+            s.nextDexPreview = spawnDexterityTarget(
+              spawned,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
           }
         } else if (cfg.drillId === 'stability') {
           if (!s.stabTarget) {
-            s.stabTarget = spawnStabilityTarget(s.liveTier, s.width, s.height);
+            s.stabTarget = spawnStabilityTarget(
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
+          } else if (s.elapsedMs - s.stabTarget.spawnElapsedMs >= s.stabTarget.maxTimeMs) {
+            s.misses += 1;
+            s.streak = 0;
+            s.pointerDownPos = null;
+            if (cfg.adaptiveMode) {
+              s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+            }
+            s.feedbacks.push({
+              x: s.stabTarget.x,
+              y: s.stabTarget.y - s.stabTarget.outerRadius,
+              text: 'Timeout',
+              color: themeRef.current.warn,
+              createdAt: now,
+            });
+            s.stabTarget = spawnStabilityTarget(
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
           } else if (s.liveTier >= 6) {
             // Subtle micro-oscillation at advanced tiers scaled by Tempo
             s.stabTarget.phase += dt * 0.0022 * cfg.speedFactor;
@@ -754,11 +878,61 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           }
         } else if (cfg.drillId === 'drag_lasso') {
           if (!s.dragLasso) {
-            s.dragLasso = spawnDragLassoRound(s.dragRoundCount, s.liveTier, s.width, s.height);
+            s.dragLasso = spawnDragLassoRound(
+              s.dragRoundCount,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
+          } else if (s.elapsedMs - s.dragLasso.spawnElapsedMs >= s.dragLasso.maxTimeMs) {
+            s.misses += 1;
+            s.streak = 0;
+            if (cfg.adaptiveMode) {
+              s.liveTier = clamp(s.liveTier - 0.5, 1, MAX_TIER);
+            }
+            s.feedbacks.push({
+              x: s.width * 0.5,
+              y: 56,
+              text: 'Trial Timeout',
+              color: themeRef.current.warn,
+              createdAt: now,
+            });
+            s.dragRoundCount += 1;
+            s.dragLasso = spawnDragLassoRound(
+              s.dragRoundCount,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
           }
         } else if (cfg.drillId === 'scroll_thumb') {
           if (!s.scrollState) {
-            s.scrollState = spawnScrollRound(s.liveTier, s.scrollRoundsDone);
+            s.scrollState = spawnScrollRound(
+              s.liveTier,
+              s.scrollRoundsDone,
+              s.elapsedMs
+            );
+          } else if (s.elapsedMs - s.scrollState.spawnElapsedMs >= s.scrollState.maxTimeMs) {
+            s.misses += 1;
+            s.streak = 0;
+            if (cfg.adaptiveMode) {
+              s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+            }
+            s.feedbacks.push({
+              x: s.width * 0.5 + 110,
+              y: (s.scrollState.bandCenter / 1000) * (s.height - 96) + 48,
+              text: 'Timeout',
+              color: themeRef.current.warn,
+              createdAt: now,
+            });
+            s.scrollRoundsDone += 1;
+            s.scrollState = spawnScrollRound(
+              s.liveTier,
+              s.scrollRoundsDone,
+              s.elapsedMs
+            );
           }
         }
 
@@ -813,13 +987,15 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             s.driftSamples.push(minPathDist);
             if (s.driftSamples.length > 300) s.driftSamples.shift();
 
-            // Adaptive window every ~4 seconds (240 frames)
-            if (cfg.adaptiveMode && s.pathWindowTotal >= 240) {
+            // Adaptive window every ~1.5 seconds (90 frames)
+            if (cfg.adaptiveMode && s.pathWindowTotal >= 90) {
               const windowAcc = s.pathWindowOn / s.pathWindowTotal;
               if (windowAcc >= 0.85) {
-                s.liveTier = clamp(s.liveTier + 0.6, 1, MAX_TIER);
-              } else if (windowAcc < 0.6) {
-                s.liveTier = clamp(s.liveTier - 0.4, 1, MAX_TIER);
+                s.liveTier = clamp(s.liveTier + 0.35, 1, MAX_TIER);
+              } else if (windowAcc < 0.45) {
+                s.liveTier = clamp(s.liveTier - 0.65, 1, MAX_TIER);
+              } else if (windowAcc < 0.65) {
+                s.liveTier = clamp(s.liveTier - 0.35, 1, MAX_TIER);
               }
               s.pathWindowOn = 0;
               s.pathWindowTotal = 0;
@@ -1092,13 +1268,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         x: w * 0.5,
         y: h * 0.5,
         radius: 28,
-        spawnTime: now,
+        spawnElapsedMs: 0,
         maxTimeMs: 2000,
         distanceFromPrev: 200,
       };
       const remainRatio =
         state === 'running'
-          ? clamp(1 - (now - tgt.spawnTime) / tgt.maxTimeMs, 0, 1)
+          ? clamp(1 - (s.elapsedMs - tgt.spawnElapsedMs) / tgt.maxTimeMs, 0, 1)
           : 0.75;
 
       ctx.save();
@@ -1140,12 +1316,31 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         innerRadius: 10,
         requiredButton: 'left' as const,
         phase: 0,
+        spawnElapsedMs: 0,
+        maxTimeMs: 3600,
       };
       const isRight = tgt.requiredButton === 'right';
       const primary = isRight ? t.warn : t.accent;
       const fillTint = isRight ? t.warnSoftRgba : t.accentSoftRgba;
+      const remainRatio =
+        state === 'running'
+          ? clamp(1 - (s.elapsedMs - tgt.spawnElapsedMs) / tgt.maxTimeMs, 0, 1)
+          : 0.85;
 
       ctx.save();
+      // Trial countdown ring around target
+      ctx.strokeStyle = remainRatio < 0.3 ? t.warn : primary;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(
+        tgt.x,
+        tgt.y,
+        tgt.outerRadius + 6,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * remainRatio
+      );
+      ctx.stroke();
+
       // Outer drift tolerance ring
       ctx.fillStyle = fillTint;
       ctx.strokeStyle = primary;
@@ -1180,7 +1375,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       ctx.fillText(
         isRight ? 'RIGHT CLICK' : 'LEFT CLICK',
         tgt.x,
-        tgt.y - tgt.outerRadius - 14
+        tgt.y - tgt.outerRadius - 16
       );
       ctx.restore();
     } else if (cfg.drillId === 'drag_lasso') {
@@ -1198,9 +1393,32 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             { x: w * 0.5, y: h * 0.42, r: 20 },
             { x: w * 0.5, y: h * 0.58, r: 20 },
           ],
+          spawnElapsedMs: 0,
+          maxTimeMs: 6500,
         } as DragDockRound);
 
+      const remainMs = Math.max(0, dl.maxTimeMs - (s.elapsedMs - dl.spawnElapsedMs));
+      const remainRatio = state === 'running' ? clamp(remainMs / dl.maxTimeMs, 0, 1) : 1;
+
       ctx.save();
+      // Top trial timer bar
+      if (state === 'running') {
+        const barW = 180;
+        const barX = w * 0.5 - barW * 0.5;
+        ctx.fillStyle = t.corridorInner;
+        ctx.fillRect(barX, 18, barW, 5);
+        ctx.fillStyle = remainRatio < 0.3 ? t.warn : t.accent;
+        ctx.fillRect(barX, 18, barW * remainRatio, 5);
+        ctx.fillStyle = remainRatio < 0.3 ? t.warn : t.textSecondary;
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `${dl.kind === 'dock' ? 'DOCK TRIAL' : 'LASSO TRIAL'} · ${(remainMs / 1000).toFixed(1)}s`,
+          w * 0.5,
+          36
+        );
+      }
+
       if (dl.kind === 'dock') {
         // Dashed transfer line
         ctx.strokeStyle = t.previewStroke;
@@ -1299,13 +1517,17 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           confirmAction: 'space_or_click',
           inBandMs: 0,
           lastWheelTime: now,
+          spawnElapsedMs: 0,
+          maxTimeMs: 5600,
         } as ScrollThumbState);
 
-      const trackTop = 48;
-      const trackBottom = h - 48;
+      const trackTop = 54;
+      const trackBottom = h - 44;
       const trackHeight = trackBottom - trackTop;
       const centerX = w * 0.5;
       const valToY = (v: number) => trackTop + (v / 1000) * trackHeight;
+      const remainMs = Math.max(0, st.maxTimeMs - (s.elapsedMs - st.spawnElapsedMs));
+      const remainRatio = state === 'running' ? clamp(remainMs / st.maxTimeMs, 0, 1) : 1;
 
       ctx.save();
       // Vernier rail background
@@ -1373,7 +1595,15 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           ? 'Confirm: Thumb Side Button (or Spacebar)'
           : 'Confirm: Click Inside Band (or Spacebar)';
       ctx.textAlign = 'center';
-      ctx.fillText(actionText, centerX, 28);
+      ctx.fillText(actionText, centerX, 24);
+
+      if (state === 'running') {
+        const barW = 140;
+        ctx.fillStyle = t.corridorInner;
+        ctx.fillRect(centerX - barW * 0.5, 34, barW, 4);
+        ctx.fillStyle = remainRatio < 0.3 ? t.warn : t.accent;
+        ctx.fillRect(centerX - barW * 0.5, 34, barW * remainRatio, 4);
+      }
       ctx.restore();
     }
 
@@ -1431,7 +1661,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       ctx.restore();
     });
 
-    // Corner live coordinate overlay
+    // Corner live coordinate & adaptive tier overlay
     ctx.save();
     ctx.fillStyle = t.textMuted;
     ctx.font = '500 11px "IBM Plex Mono", monospace';
@@ -1439,6 +1669,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     ctx.fillText(
       `X:${String(Math.round(s.cursor.x)).padStart(4, '0')}  Y:${String(Math.round(s.cursor.y)).padStart(4, '0')}`,
       14,
+      h - 14
+    );
+    ctx.textAlign = 'right';
+    ctx.fillStyle = cfg.adaptiveMode ? t.accent : t.textMuted;
+    ctx.fillText(
+      `LIVE TIER T${s.liveTier.toFixed(1)}`,
+      w - 14,
       h - 14
     );
     ctx.restore();
@@ -1478,6 +1715,14 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             s.dragLasso.blockPos = { ...s.dragLasso.start };
             s.misses += 1;
             s.streak = 0;
+            if (cfg.adaptiveMode) {
+              s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+              s.dragLasso.dockRadius = clamp(
+                (34 - s.liveTier * 1.7) / cfg.precisionFactor,
+                15,
+                38
+              );
+            }
             s.feedbacks.push({
               x: pt.x,
               y: pt.y,
@@ -1512,7 +1757,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     if (cfg.drillId === 'dexterity' && s.dexTarget) {
       const distToCenter = distance(pt, s.dexTarget);
       if (distToCenter <= s.dexTarget.radius + 3) {
-        const rtMs = Math.max(80, now - s.dexTarget.spawnTime);
+        const rtMs = Math.max(80, s.elapsedMs - s.dexTarget.spawnElapsedMs);
         const fittsId = Math.log2(
           s.dexTarget.distanceFromPrev / (s.dexTarget.radius * 2) + 1
         );
@@ -1522,8 +1767,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         s.bestStreak = Math.max(s.bestStreak, s.streak);
         s.driftSamples.push(distToCenter * 0.35);
 
-        if (cfg.adaptiveMode && s.streak % 5 === 0) {
-          s.liveTier = clamp(s.liveTier + 0.5, 1, MAX_TIER);
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier + (s.streak >= 3 ? 0.25 : 0.15), 1, MAX_TIER);
         }
 
         s.feedbacks.push({
@@ -1535,7 +1780,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         });
 
         const nextPreview = s.nextDexPreview;
-        const spawned = spawnDexterityTarget(s.dexTarget, s.liveTier, s.width, s.height);
+        const spawned = spawnDexterityTarget(
+          s.dexTarget,
+          s.liveTier,
+          s.width,
+          s.height,
+          s.elapsedMs
+        );
         if (nextPreview) {
           spawned.x = nextPreview.x;
           spawned.y = nextPreview.y;
@@ -1545,12 +1796,30 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           );
         }
         s.dexTarget = spawned;
-        s.nextDexPreview = spawnDexterityTarget(spawned, s.liveTier, s.width, s.height);
+        s.nextDexPreview = spawnDexterityTarget(
+          spawned,
+          s.liveTier,
+          s.width,
+          s.height,
+          s.elapsedMs
+        );
       } else {
         s.misses += 1;
+        const prevStreak = s.streak;
         s.streak = 0;
         if (cfg.adaptiveMode) {
-          s.liveTier = clamp(s.liveTier - 0.3, 1, MAX_TIER);
+          s.liveTier = clamp(
+            s.liveTier - (prevStreak === 0 ? 0.45 : 0.35),
+            1,
+            MAX_TIER
+          );
+          const updated = getDexterityParams(
+            s.liveTier,
+            cfg.speedFactor,
+            cfg.precisionFactor
+          );
+          s.dexTarget.radius = updated.radius;
+          s.dexTarget.maxTimeMs = updated.maxTimeMs;
         }
         s.feedbacks.push({
           x: pt.x,
@@ -1610,11 +1879,25 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
 
       s.driftSamples.push(clickDrift);
 
-      const { maxDrift } = getStabilityParams(s.liveTier, cfg.precisionFactor);
+      const { maxDrift } = getStabilityParams(
+        s.liveTier,
+        cfg.speedFactor,
+        cfg.precisionFactor
+      );
 
       if (wrongButton) {
         s.misses += 1;
         s.streak = 0;
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          const nextParams = getStabilityParams(
+            s.liveTier,
+            cfg.speedFactor,
+            cfg.precisionFactor
+          );
+          tgt.outerRadius = nextParams.outerRadius;
+          tgt.innerRadius = clamp(nextParams.outerRadius * 0.42, 4.5, 16);
+        }
         s.feedbacks.push({
           x: pt.x,
           y: pt.y,
@@ -1625,6 +1908,16 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       } else if (!insideTarget) {
         s.misses += 1;
         s.streak = 0;
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          const nextParams = getStabilityParams(
+            s.liveTier,
+            cfg.speedFactor,
+            cfg.precisionFactor
+          );
+          tgt.outerRadius = nextParams.outerRadius;
+          tgt.innerRadius = clamp(nextParams.outerRadius * 0.42, 4.5, 16);
+        }
         s.feedbacks.push({
           x: pt.x,
           y: pt.y,
@@ -1636,8 +1929,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         s.hits += 1;
         s.streak += 1;
         s.bestStreak = Math.max(s.bestStreak, s.streak);
-        if (cfg.adaptiveMode && s.streak % 4 === 0) {
-          s.liveTier = clamp(s.liveTier + 0.5, 1, MAX_TIER);
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier + (s.streak >= 3 ? 0.3 : 0.2), 1, MAX_TIER);
         }
         s.feedbacks.push({
           x: tgt.x,
@@ -1648,12 +1941,24 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           vectorFrom: downPos,
           vectorTo: pt,
         });
-        s.stabTarget = spawnStabilityTarget(s.liveTier, s.width, s.height);
+        s.stabTarget = spawnStabilityTarget(
+          s.liveTier,
+          s.width,
+          s.height,
+          s.elapsedMs
+        );
       } else {
         s.misses += 1;
         s.streak = 0;
         if (cfg.adaptiveMode) {
-          s.liveTier = clamp(s.liveTier - 0.3, 1, MAX_TIER);
+          s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          const nextParams = getStabilityParams(
+            s.liveTier,
+            cfg.speedFactor,
+            cfg.precisionFactor
+          );
+          tgt.outerRadius = nextParams.outerRadius;
+          tgt.innerRadius = clamp(nextParams.outerRadius * 0.42, 4.5, 16);
         }
         s.feedbacks.push({
           x: tgt.x,
@@ -1673,8 +1978,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           s.streak += 1;
           s.bestStreak = Math.max(s.bestStreak, s.streak);
           s.driftSamples.push(distance(pt, s.dragLasso.dock) * 0.25);
-          if (cfg.adaptiveMode && s.streak % 2 === 0) {
-            s.liveTier = clamp(s.liveTier + 0.5, 1, MAX_TIER);
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier + (s.streak >= 2 ? 0.4 : 0.3), 1, MAX_TIER);
           }
           s.feedbacks.push({
             x: s.dragLasso.dock.x,
@@ -1688,12 +1993,21 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             s.dragRoundCount,
             s.liveTier,
             s.width,
-            s.height
+            s.height,
+            s.elapsedMs
           );
         } else {
           s.misses += 1;
           s.streak = 0;
           s.dragLasso.blockPos = { ...s.dragLasso.start };
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+            s.dragLasso.dockRadius = clamp(
+              (34 - s.liveTier * 1.7) / cfg.precisionFactor,
+              15,
+              38
+            );
+          }
           s.feedbacks.push({
             x: pt.x,
             y: pt.y,
@@ -1716,8 +2030,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           s.streak += 1;
           s.bestStreak = Math.max(s.bestStreak, s.streak);
           s.driftSamples.push(1.2);
-          if (cfg.adaptiveMode && s.streak % 2 === 0) {
-            s.liveTier = clamp(s.liveTier + 0.5, 1, MAX_TIER);
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier + (s.streak >= 2 ? 0.4 : 0.3), 1, MAX_TIER);
           }
           s.feedbacks.push({
             x: pt.x,
@@ -1731,12 +2045,16 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             s.dragRoundCount,
             s.liveTier,
             s.width,
-            s.height
+            s.height,
+            s.elapsedMs
           );
         } else {
           s.misses += 1;
           s.streak = 0;
           s.dragLasso.lassoPoints = [];
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          }
           s.feedbacks.push({
             x: pt.x,
             y: pt.y,

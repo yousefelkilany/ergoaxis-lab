@@ -1,7 +1,11 @@
 import React from 'react';
 import { ArrowRight, Play } from 'lucide-react';
 import type { DrillId, LabStorage } from '../types/ergo';
-import { DAILY_CIRCUIT_ORDER, DRILL_CATALOG } from '../utils/storage';
+import {
+  DAILY_CIRCUIT_ORDER,
+  DRILL_CATALOG,
+  getAxisMasteryMap,
+} from '../utils/storage';
 import { RadarChart } from './RadarChart';
 
 interface DailyOverviewViewProps {
@@ -18,6 +22,10 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
   const tierValues = Object.values(storage.adaptiveTiers);
   const avgTier =
     tierValues.reduce((sum, v) => sum + v, 0) / Math.max(1, tierValues.length);
+  const masteryMap = getAxisMasteryMap(storage.axisCalibrations);
+  const masteryValues = Object.values(masteryMap);
+  const avgMastery =
+    masteryValues.reduce((sum, v) => sum + v, 0) / Math.max(1, masteryValues.length);
   const totalMinutes = Math.round(storage.totalTrainingSeconds / 60);
   const estimatedCircuitMinutes = Math.ceil(
     DAILY_CIRCUIT_ORDER.reduce(
@@ -69,12 +77,12 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
         </div>
 
         <div className="lg:col-span-5 flex flex-col items-center justify-center border-t lg:border-t-0 lg:border-l border-[var(--ea-border)] pt-6 lg:pt-0 lg:pl-8">
-          <RadarChart tiers={storage.adaptiveTiers} size={248} />
+          <RadarChart values={masteryMap} size={248} />
           <p className="text-xs font-mono text-[var(--ea-text-muted)] mt-2">
-            Current Calibration Profile (Tier 1–10)
+            Five-Axis Calibration Profile ({avgMastery.toFixed(0)}% Mean Mastery)
           </p>
           <p className="text-[11px] text-[var(--ea-text-muted)] mt-1 text-center">
-            Tune any tier easier or harder via Tempo &amp; Tightness in Drill Studio
+            Weighted by Tier (1–10) × Tempo × Tightness · T10 @ 1.0x/1.0x = 63%
           </p>
         </div>
       </section>
@@ -104,7 +112,9 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
             <span className="text-2xl font-bold font-mono tabular-nums text-[var(--ea-accent)]">
               {avgTier.toFixed(1)}
             </span>
-            <span className="text-xs font-mono text-[var(--ea-text-muted)]">/ 10</span>
+            <span className="text-xs font-mono text-[var(--ea-text-muted)]">
+              / 10 · {avgMastery.toFixed(0)}% mastery
+            </span>
           </div>
         </div>
 
@@ -163,7 +173,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
                       0{index + 1}. {meta.biomechanicalFocus}
                     </span>
                     <span className="font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                      Tier {tier}
+                      Tier {tier} · {masteryMap[id].toFixed(0)}%
                     </span>
                   </div>
                   <h3 className="text-base font-semibold text-[var(--ea-text)]">

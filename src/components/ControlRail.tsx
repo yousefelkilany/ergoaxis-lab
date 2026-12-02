@@ -352,14 +352,14 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                       <strong className="text-[var(--ea-text)]">
                         Tempo ({config.speedFactor.toFixed(1)}x):
                       </strong>{' '}
-                      Controls drill pacing speed—faster path guide motion, shorter target timers in Dexterity Burst, and quicker micro-drift oscillation. Values below 1.0x make any tier easier; above 1.0x makes it harder.
+                      Controls drill pacing speed and per-trial timers across Path, Dexterity, Stability, Drag &amp; Lasso, and Scroll &amp; Thumb. Contributes directly toward Five-Axis Mastery %.
                     </>
                   ) : (
                     <>
                       <strong className="text-[var(--ea-text)]">
                         Tightness ({config.precisionFactor.toFixed(1)}x):
                       </strong>{' '}
-                      Controls spatial margin—narrows path corridors, shrinks target diameters, tightens click-drift rings, and narrows Scroll &amp; Thumb target bands. Values below 1.0x widen targets; above 1.0x makes them stricter.
+                      Controls spatial margin—narrows path corridors, target diameters, dock bays, obstacle clearance, and Scroll bands. Pushing above 1.0x unlocks higher Five-Axis Mastery %.
                     </>
                   )}
                 </div>

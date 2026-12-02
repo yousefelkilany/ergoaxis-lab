@@ -1,6 +1,70 @@
-import type { DrillId, DrillMetadata, LabStorage, SessionRecord } from '../types/ergo';
+import type {
+  AxisCalibration,
+  DrillId,
+  DrillMetadata,
+  LabStorage,
+  SessionRecord,
+} from '../types/ergo';
 
 export const STORAGE_KEY = 'ergoaxis_lab_v1';
+
+export const MAX_TEMPO_FACTOR = 1.6;
+export const MAX_TIGHTNESS_FACTOR = 1.6;
+export const MAX_EFFECTIVE_TIER = 10 * Math.sqrt(MAX_TEMPO_FACTOR * MAX_TIGHTNESS_FACTOR); // 16.0
+
+export function calculateEffectiveTier(
+  tier: number,
+  speedFactor = 1.0,
+  precisionFactor = 1.0
+): number {
+  const clampedTier = Math.max(0, Math.min(10, tier));
+  const tempo = Math.max(0.6, Math.min(MAX_TEMPO_FACTOR, speedFactor));
+  const tightness = Math.max(0.7, Math.min(MAX_TIGHTNESS_FACTOR, precisionFactor));
+  return clampedTier * Math.sqrt(tempo * tightness);
+}
+
+export function calculateSkillMasteryPct(
+  tier: number,
+  speedFactor = 1.0,
+  precisionFactor = 1.0
+): number {
+  const effective = calculateEffectiveTier(tier, speedFactor, precisionFactor);
+  return Number(
+    Math.max(0, Math.min(100, (effective / MAX_EFFECTIVE_TIER) * 100)).toFixed(1)
+  );
+}
+
+export function getMinPassHits(drillId: DrillId, durationSec: number): number {
+  if (drillId === 'path') return 0;
+  if (drillId === 'drag_lasso' || drillId === 'scroll_thumb') {
+    return Math.max(2, Math.floor(durationSec / 15));
+  }
+  return Math.max(3, Math.floor(durationSec / 10));
+}
+
+export function isSessionQualifiedPass(session: SessionRecord): boolean {
+  if (typeof session.passed === 'boolean') {
+    return session.passed;
+  }
+  if (session.score <= 0) return false;
+  if (session.drillId === 'path') {
+    return session.accuracyPct >= 55;
+  }
+  const minHits = getMinPassHits(session.drillId, session.durationSec);
+  return session.hits >= minHits && session.accuracyPct >= 50;
+}
+
+export function getAxisMasteryMap(
+  calibrations: Record<DrillId, AxisCalibration>
+): Record<DrillId, number> {
+  return {
+    path: calibrations.path?.masteryPct ?? 0,
+    dexterity: calibrations.dexterity?.masteryPct ?? 0,
+    stability: calibrations.stability?.masteryPct ?? 0,
+    drag_lasso: calibrations.drag_lasso?.masteryPct ?? 0,
+    scroll_thumb: calibrations.scroll_thumb?.masteryPct ?? 0,
+  };
+}
 
 export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
   path: {
@@ -73,15 +137,31 @@ export const DAILY_CIRCUIT_ORDER: DrillId[] = [
   'scroll_thumb',
 ];
 
+function createEmptyCalibration(): AxisCalibration {
+  return {
+    masteryPct: 0,
+    tier: 0,
+    speedFactor: 1.0,
+    precisionFactor: 1.0,
+  };
+}
+
 export function createDefaultStorage(): LabStorage {
   return {
-    version: 1,
+    version: 2,
     adaptiveTiers: {
       path: 2,
       dexterity: 2,
       stability: 2,
       drag_lasso: 2,
       scroll_thumb: 2,
+    },
+    axisCalibrations: {
+      path: createEmptyCalibration(),
+      dexterity: createEmptyCalibration(),
+      stability: createEmptyCalibration(),
+      drag_lasso: createEmptyCalibration(),
+      scroll_thumb: createEmptyCalibration(),
     },
     personalBests: {},
     sessions: [],
@@ -90,6 +170,41 @@ export function createDefaultStorage(): LabStorage {
     totalTrainingSeconds: 0,
     preferredDurationSec: 35,
   };
+}
+
+function buildCalibrationsFromSessions(
+  sessions: SessionRecord[],
+  personalBests: Partial<Record<DrillId, SessionRecord>>
+): Record<DrillId, AxisCalibration> {
+  const cal: Record<DrillId, AxisCalibration> = {
+    path: createEmptyCalibration(),
+    dexterity: createEmptyCalibration(),
+    stability: createEmptyCalibration(),
+    drag_lasso: createEmptyCalibration(),
+    scroll_thumb: createEmptyCalibration(),
+  };
+
+  const candidates = [...sessions];
+  (Object.values(personalBests) as (SessionRecord | undefined)[]).forEach((b) => {
+    if (b) candidates.push(b);
+  });
+
+  candidates.forEach((s) => {
+    if (!isSessionQualifiedPass(s)) return;
+    const tempo = s.speedFactor ?? 1.0;
+    const tightness = s.precisionFactor ?? 1.0;
+    const masteryPct = calculateSkillMasteryPct(s.tierReached, tempo, tightness);
+    if (masteryPct > cal[s.drillId].masteryPct) {
+      cal[s.drillId] = {
+        masteryPct,
+        tier: Number(s.tierReached.toFixed(1)),
+        speedFactor: Number(tempo.toFixed(1)),
+        precisionFactor: Number(tightness.toFixed(1)),
+      };
+    }
+  });
+
+  return cal;
 }
 
 export function loadLabStorage(): LabStorage {
@@ -105,11 +220,31 @@ export function loadLabStorage(): LabStorage {
         ? Math.max(1, Math.min(10, Math.round(val)))
         : defaults.adaptiveTiers[id];
     });
+
+    const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+    const personalBests = parsed.personalBests ?? {};
+
+    // Reconcile axis calibrations from qualified sessions when upgrading or missing
+    const derivedCalibrations = buildCalibrationsFromSessions(sessions, personalBests);
+    const storedCalibrations = parsed.axisCalibrations;
+    const mergedCalibrations = { ...defaults.axisCalibrations };
+    (Object.keys(mergedCalibrations) as DrillId[]).forEach((id) => {
+      const derived = derivedCalibrations[id];
+      const stored = storedCalibrations?.[id];
+      if (parsed.version && parsed.version >= 2 && stored && Number.isFinite(stored.masteryPct)) {
+        mergedCalibrations[id] =
+          derived.masteryPct > stored.masteryPct ? derived : stored;
+      } else {
+        mergedCalibrations[id] = derived;
+      }
+    });
+
     return {
-      version: 1,
+      version: 2,
       adaptiveTiers: mergedTiers,
-      personalBests: parsed.personalBests ?? {},
-      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+      axisCalibrations: mergedCalibrations,
+      personalBests,
+      sessions,
       dailyStreak: typeof parsed.dailyStreak === 'number' ? parsed.dailyStreak : 0,
       lastWorkoutDate: parsed.lastWorkoutDate ?? null,
       totalTrainingSeconds:
@@ -145,17 +280,40 @@ export function recordSessionResult(
   adaptiveEnabled: boolean,
   completedDailyCircuit = false
 ): { nextStorage: LabStorage; isNewBest: boolean } {
+  const qualifiedPass = isSessionQualifiedPass(session);
   const existingBest = prev.personalBests[session.drillId];
-  const isNewBest = !existingBest || session.score > existingBest.score;
+  const isNewBest = session.score > 0 && (!existingBest || session.score > existingBest.score);
 
   const savedSession: SessionRecord = {
     ...session,
+    passed: qualifiedPass,
     isPersonalBest: isNewBest,
   };
 
   const nextTiers = { ...prev.adaptiveTiers };
   if (adaptiveEnabled) {
-    nextTiers[session.drillId] = Math.max(1, Math.min(10, Math.round(session.tierReached)));
+    // Never round up to a failed starting tier; demote cleanly when tierReached < tierStart or failed
+    const updatedTier =
+      !qualifiedPass || session.tierReached < session.tierStart
+        ? Math.floor(session.tierReached)
+        : Math.round(session.tierReached);
+    nextTiers[session.drillId] = Math.max(1, Math.min(10, updatedTier));
+  }
+
+  const nextCalibrations = { ...prev.axisCalibrations };
+  if (qualifiedPass) {
+    const tempo = session.speedFactor ?? 1.0;
+    const tightness = session.precisionFactor ?? 1.0;
+    const masteryPct = calculateSkillMasteryPct(session.tierReached, tempo, tightness);
+    const currentPeak = nextCalibrations[session.drillId]?.masteryPct ?? 0;
+    if (masteryPct > currentPeak) {
+      nextCalibrations[session.drillId] = {
+        masteryPct,
+        tier: Number(session.tierReached.toFixed(1)),
+        speedFactor: Number(tempo.toFixed(1)),
+        precisionFactor: Number(tightness.toFixed(1)),
+      };
+    }
   }
 
   let nextStreak = prev.dailyStreak;
@@ -176,7 +334,9 @@ export function recordSessionResult(
 
   const nextStorage: LabStorage = {
     ...prev,
+    version: 2,
     adaptiveTiers: nextTiers,
+    axisCalibrations: nextCalibrations,
     personalBests: isNewBest
       ? { ...prev.personalBests, [session.drillId]: savedSession }
       : prev.personalBests,
@@ -199,6 +359,8 @@ export function exportSessionsAsCsv(sessions: SessionRecord[]): string {
     'tier_reached',
     'tempo',
     'tightness',
+    'passed',
+    'mastery_pct',
     'score',
     'accuracy_pct',
     'avg_drift_px',
@@ -208,8 +370,12 @@ export function exportSessionsAsCsv(sessions: SessionRecord[]): string {
     'hits',
     'misses',
   ];
-  const rows = sessions.map((s) =>
-    [
+  const rows = sessions.map((s) => {
+    const passed = isSessionQualifiedPass(s);
+    const masteryPct = passed
+      ? calculateSkillMasteryPct(s.tierReached, s.speedFactor ?? 1, s.precisionFactor ?? 1)
+      : 0;
+    return [
       s.timestamp,
       s.mode,
       s.drillId,
@@ -217,6 +383,8 @@ export function exportSessionsAsCsv(sessions: SessionRecord[]): string {
       s.tierReached,
       (s.speedFactor ?? 1).toFixed(1),
       (s.precisionFactor ?? 1).toFixed(1),
+      passed ? 'true' : 'false',
+      masteryPct.toFixed(1),
       s.score,
       s.accuracyPct.toFixed(1),
       s.avgDriftPx.toFixed(2),
@@ -225,7 +393,7 @@ export function exportSessionsAsCsv(sessions: SessionRecord[]): string {
       s.durationSec,
       s.hits,
       s.misses,
-    ].join(',')
-  );
+    ].join(',');
+  });
   return [headers.join(','), ...rows].join('\n');
 }
