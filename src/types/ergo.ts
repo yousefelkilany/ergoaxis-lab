@@ -1,0 +1,92 @@
+export type DrillId =
+  | 'path'
+  | 'dexterity'
+  | 'stability'
+  | 'drag_lasso'
+  | 'scroll_thumb';
+
+export type AppView = 'workout' | 'studio' | 'biomechanics' | 'progress';
+
+export type DrillRunState = 'idle' | 'countdown' | 'running' | 'paused' | 'summary';
+
+export type StatusTone = 'nominal' | 'drifting' | 'critical';
+
+export interface DrillConfig {
+  drillId: DrillId;
+  adaptiveMode: boolean;
+  tier: number; // 1 to 10
+  durationSec: number; // 20 to 90
+  speedFactor: number; // 0.6 to 1.6 multiplier (Tempo)
+  precisionFactor: number; // 0.7 to 1.6 multiplier (Tightness)
+}
+
+export interface LiveMetrics {
+  accuracyPct: number;
+  speedPxPerSec: number;
+  lateralDriftPx: number;
+  throughputBitsPerSec: number;
+  hits: number;
+  misses: number;
+  currentStreak: number;
+  bestStreak: number;
+  liveTier: number;
+  statusTone: StatusTone;
+  statusLabel: string;
+  timeRemainingSec: number;
+  progressPct: number;
+  cursorX: number;
+  cursorY: number;
+  sparkline: number[]; // Recent accuracy or speed values (0-100)
+  subMetricLabel: string;
+  subMetricValue: string;
+}
+
+export interface SessionRecord {
+  id: string;
+  timestamp: string;
+  mode: 'daily' | 'freeplay';
+  drillId: DrillId;
+  tierStart: number;
+  tierReached: number;
+  speedFactor?: number;
+  precisionFactor?: number;
+  score: number;
+  accuracyPct: number;
+  avgDriftPx: number;
+  avgSpeedPxPerSec: number;
+  throughputBitsPerSec: number;
+  durationSec: number;
+  hits: number;
+  misses: number;
+  isPersonalBest?: boolean;
+}
+
+export interface DailyCircuitStage {
+  stageIndex: number;
+  drillId: DrillId;
+  durationSec: number;
+  completed: boolean;
+  result?: SessionRecord;
+}
+
+export interface LabStorage {
+  version: number;
+  adaptiveTiers: Record<DrillId, number>;
+  personalBests: Partial<Record<DrillId, SessionRecord>>;
+  sessions: SessionRecord[];
+  dailyStreak: number;
+  lastWorkoutDate: string | null;
+  totalTrainingSeconds: number;
+  preferredDurationSec: number;
+}
+
+export interface DrillMetadata {
+  id: DrillId;
+  name: string;
+  shortName: string;
+  biomechanicalFocus: string;
+  summary: string;
+  instruction: string;
+  primaryMetricLabel: string;
+  defaultDurationSec: number;
+}

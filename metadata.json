@@ -1,0 +1,8 @@
+{
+  "name": "ErgoAxis Lab",
+  "description": "Clinical vertical mouse trainer with adaptive path-following, dexterity, anti-drift click stability, drag-lasso, and scroll precision drills.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
