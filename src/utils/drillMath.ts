@@ -137,3 +137,55 @@ export function distToSegment(p: Point2D, a: Point2D, b: Point2D): number {
   const t = clamp(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2, 0, 1);
   return distance(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
 }
+
+export interface Circle2D {
+  x: number;
+  y: number;
+  r: number;
+}
+
+export interface PlayBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export function isCircleInBounds(
+  circle: Circle2D,
+  bounds: PlayBounds,
+  margin = 0
+): boolean {
+  const r = circle.r + margin;
+  return (
+    circle.x - r >= bounds.minX &&
+    circle.x + r <= bounds.maxX &&
+    circle.y - r >= bounds.minY &&
+    circle.y + r <= bounds.maxY
+  );
+}
+
+export function clampPointToBounds(
+  pt: Point2D,
+  radius: number,
+  bounds: PlayBounds
+): Point2D {
+  const minX = bounds.minX + radius;
+  const maxX = Math.max(minX, bounds.maxX - radius);
+  const minY = bounds.minY + radius;
+  const maxY = Math.max(minY, bounds.maxY - radius);
+  return {
+    x: clamp(pt.x, minX, maxX),
+    y: clamp(pt.y, minY, maxY),
+  };
+}
+
+export function hasMinimumClearance(
+  candidate: Circle2D,
+  others: readonly Circle2D[],
+  minEdgeGap = 0
+): boolean {
+  return others.every(
+    (other) => distance(candidate, other) >= candidate.r + other.r + minEdgeGap
+  );
+}

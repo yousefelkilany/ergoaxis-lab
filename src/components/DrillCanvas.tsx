@@ -9,10 +9,15 @@ import type {
 import {
   buildSplinePath,
   clamp,
+  clampPointToBounds,
   distance,
   distToSegment,
+  hasMinimumClearance,
+  isCircleInBounds,
   PATH_TEMPLATES,
   pointInPolygon,
+  type Circle2D,
+  type PlayBounds,
   type Point2D,
 } from '../utils/drillMath';
 import { DRILL_CATALOG, getMinPassHits } from '../utils/storage';
@@ -53,16 +58,76 @@ function getStabilityParams(
   };
 }
 
+function getDragLassoBounds(w: number, h: number): PlayBounds {
+  const minX = 28;
+  const maxX = Math.max(minX + 120, w - 28);
+  const minY = 52; // Clears top trial progress bar & label
+  const maxY = Math.max(minY + 140, h - 38); // Clears bottom telemetry overlay
+  return { minX, maxX, minY, maxY };
+}
+
 function getDragLassoMaxTimeMs(tier: number, speedFactor: number): number {
   return clamp((7800 - tier * 360) / speedFactor, 2600, 11500);
 }
 
-function getScrollBandHalf(tier: number, precisionFactor: number): number {
-  return clamp((62 - tier * 4.2) / precisionFactor, 18, 72);
+function getScrollTrackBounds(canvasHeight: number): {
+  trackTop: number;
+  trackBottom: number;
+  trackHeight: number;
+} {
+  const trackTop = 54;
+  const trackBottom = Math.max(trackTop + 160, canvasHeight - 44);
+  return {
+    trackTop,
+    trackBottom,
+    trackHeight: trackBottom - trackTop,
+  };
+}
+
+function getScrollBandHalf(
+  tier: number,
+  precisionFactor: number,
+  canvasHeight: number
+): number {
+  const { trackHeight } = getScrollTrackBounds(canvasHeight);
+  // Guarantee at least 10px visual half-height (20px band) regardless of box height
+  const minUnitsForBox = (10 / trackHeight) * 1000;
+  return Math.max(
+    minUnitsForBox,
+    clamp((62 - tier * 4.2) / precisionFactor, 18, 72)
+  );
 }
 
 function getScrollMaxTimeMs(tier: number, speedFactor: number): number {
   return clamp((6600 - tier * 310) / speedFactor, 2200, 9800);
+}
+
+function getScrollStepUnits(
+  rawDelta: number,
+  bandHalfWidth: number,
+  canvasHeight: number
+): number {
+  const { trackHeight } = getScrollTrackBounds(canvasHeight);
+  const unitsPerPx = 1000 / trackHeight;
+  const bandHalfPx = (bandHalfWidth / 1000) * trackHeight;
+
+  if (Math.abs(rawDelta) >= 40) {
+    // Discrete wheel notch: jump proportional to box height, capped below full band width
+    // so every target in the container remains reachable without jumping past it.
+    const maxSafeNotchPx = Math.max(4, bandHalfPx * 0.85);
+    const minReachablePx = Math.min(maxSafeNotchPx, Math.max(4, trackHeight * 0.015));
+    const notchPx = clamp(trackHeight * 0.042, minReachablePx, maxSafeNotchPx);
+    return Math.sign(rawDelta) * notchPx * unitsPerPx;
+  }
+
+  // Smooth / trackpad delta: scaled relative to box height and capped below band width
+  const maxSmoothPx = Math.max(3, bandHalfPx * 0.75);
+  const smoothPx = clamp(
+    rawDelta * (trackHeight / 440) * 0.28,
+    -maxSmoothPx,
+    maxSmoothPx
+  );
+  return smoothPx * unitsPerPx;
 }
 
 interface DrillCanvasProps {
@@ -372,37 +437,69 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   ): DragLassoState => {
     const cfg = configRef.current;
     const maxTimeMs = getDragLassoMaxTimeMs(tier, cfg.speedFactor);
+    const bounds = getDragLassoBounds(w, h);
+    const usableW = bounds.maxX - bounds.minX;
+    const usableH = bounds.maxY - bounds.minY;
+
     if (roundIdx % 2 === 0) {
       const leftToRight = roundIdx % 4 === 0;
-      const startX = leftToRight ? w * 0.16 : w * 0.84;
-      const endX = leftToRight ? w * 0.84 : w * 0.16;
-      const startY = h * (0.28 + Math.random() * 0.44);
-      const endY = h * (0.28 + Math.random() * 0.44);
+      const blockRadius = 17;
       const dockRadius = clamp((34 - tier * 1.7) / cfg.precisionFactor, 15, 38);
+      const endpointMargin = Math.max(blockRadius, dockRadius) + 8;
 
-      const midX = (startX + endX) / 2;
-      const midY = (startY + endY) / 2;
+      const rawStartX = leftToRight
+        ? bounds.minX + endpointMargin + usableW * 0.08
+        : bounds.maxX - endpointMargin - usableW * 0.08;
+      const rawEndX = leftToRight
+        ? bounds.maxX - endpointMargin - usableW * 0.08
+        : bounds.minX + endpointMargin + usableW * 0.08;
+      const rawStartY = bounds.minY + usableH * (0.22 + Math.random() * 0.56);
+      const rawEndY = bounds.minY + usableH * (0.22 + Math.random() * 0.56);
+
+      const start = clampPointToBounds({ x: rawStartX, y: rawStartY }, blockRadius + 4, bounds);
+      const dock = clampPointToBounds({ x: rawEndX, y: rawEndY }, dockRadius + 4, bounds);
+
+      const startCircle: Circle2D = { x: start.x, y: start.y, r: blockRadius };
+      const dockCircle: Circle2D = { x: dock.x, y: dock.y, r: dockRadius };
+
+      const midX = (start.x + dock.x) / 2;
+      const midY = (start.y + dock.y) / 2;
       const obstacleCount = tier >= 5 ? 3 : 2;
-      const obstacles: { x: number; y: number; r: number }[] = [];
+      const obstacles: Circle2D[] = [];
+      const obsRadius = clamp((18 + tier * 1.1) * Math.sqrt(cfg.precisionFactor), 15, 32);
+
+      // Minimum edge clearances derived directly from collision radii
+      const minEndpointGap = blockRadius + 20;
+      const minObstacleGap = blockRadius * 2 + 16; // Guarantees draggable block can pass between obstacles
+
       for (let i = 0; i < obstacleCount; i++) {
-        const offsetAngle = (i - (obstacleCount - 1) / 2) * 0.95;
-        const ox = clamp(midX + Math.sin(offsetAngle) * 74, 140, w - 140);
-        const oy = clamp(midY + (i % 2 === 0 ? -52 : 52), 70, h - 70);
-        const r = clamp((18 + tier * 1.1) * Math.sqrt(cfg.precisionFactor), 15, 36);
-        if (
-          distance({ x: ox, y: oy }, { x: startX, y: startY }) > 68 &&
-          distance({ x: ox, y: oy }, { x: endX, y: endY }) > 68
-        ) {
-          obstacles.push({ x: ox, y: oy, r });
+        const baseYOffset = (i - (obstacleCount - 1) / 2) * (obsRadius * 2 + minObstacleGap + 12);
+        const baseXOffset = (i % 2 === 0 ? -1 : 1) * 38;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const jitterX = attempt === 0 ? 0 : (Math.random() - 0.5) * usableW * 0.24;
+          const jitterY = attempt === 0 ? 0 : (Math.random() - 0.5) * usableH * 0.45;
+          const cand: Circle2D = {
+            x: midX + baseXOffset + jitterX,
+            y: midY + baseYOffset + jitterY,
+            r: obsRadius,
+          };
+          if (
+            isCircleInBounds(cand, bounds, 4) &&
+            hasMinimumClearance(cand, [startCircle, dockCircle], minEndpointGap) &&
+            hasMinimumClearance(cand, obstacles, minObstacleGap)
+          ) {
+            obstacles.push(cand);
+            break;
+          }
         }
       }
 
       return {
         kind: 'dock',
-        start: { x: startX, y: startY },
-        dock: { x: endX, y: endY },
-        blockPos: { x: startX, y: startY },
-        blockRadius: 17,
+        start,
+        dock,
+        blockPos: { ...start },
+        blockRadius,
         dockRadius,
         dragging: false,
         obstacles,
@@ -411,79 +508,125 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       };
     }
 
-    // Lasso mode: non-overlapping inner cluster of blue targets + outer non-overlapping amber hazards
-    const marginX = Math.min(185, w * 0.28);
-    const marginY = Math.min(165, h * 0.3);
-    const centerX = clamp(w * (0.35 + Math.random() * 0.3), marginX, w - marginX);
-    const centerY = clamp(h * (0.35 + Math.random() * 0.3), marginY, h - marginY);
+    // Lasso mode: strict bounds + minimum-distance radius constraints so no entities overlap or clip
     const targetCount = tier >= 5 ? 4 : 3;
     const hazardCount = tier >= 4 ? 3 : 2;
-    const targets: { x: number; y: number; r: number }[] = [];
-    const hazards: { x: number; y: number; r: number }[] = [];
+    const targets: Circle2D[] = [];
+    const hazards: Circle2D[] = [];
 
     const targetR = 11;
     const hazardR = 12;
 
-    // 1. Place targets inside inner cluster (radius 18..58) with guaranteed spacing
+    const maxClusterRadius = Math.max(76, Math.min(usableW, usableH) * 0.44 - hazardR);
+    const desiredOuterDist = clamp(
+      (134 - tier * 2.6) / Math.pow(cfg.precisionFactor, 0.3),
+      88,
+      138
+    );
+    const outerDist = Math.min(desiredOuterDist, maxClusterRadius);
+    const minHazardToTargetGap = Math.max(24, 34 - tier * 0.8);
+    const innerMaxDist = Math.max(
+      24,
+      Math.min(54, outerDist - targetR - hazardR - minHazardToTargetGap)
+    );
+    const innerMinDist = Math.min(20, innerMaxDist * 0.52);
+
+    const clusterExtent = outerDist + hazardR + 6;
+    const cMinX = bounds.minX + clusterExtent;
+    const cMaxX = bounds.maxX - clusterExtent;
+    const cMinY = bounds.minY + clusterExtent;
+    const cMaxY = bounds.maxY - clusterExtent;
+
+    const centerX =
+      cMaxX > cMinX
+        ? cMinX + Math.random() * (cMaxX - cMinX)
+        : (bounds.minX + bounds.maxX) * 0.5;
+    const centerY =
+      cMaxY > cMinY
+        ? cMinY + Math.random() * (cMaxY - cMinY)
+        : (bounds.minY + bounds.maxY) * 0.5;
+
+    const minTargetGap = 18; // center-to-center >= targetR * 2 + 18 (40px)
+    const minHazardGap = 24; // center-to-center >= hazardR * 2 + 24 (48px)
+
+    // 1. Place targets inside inner cluster with guaranteed non-overlapping clearance
     for (let i = 0; i < targetCount; i++) {
       let placed = false;
-      for (let attempt = 0; attempt < 30; attempt++) {
+      for (let attempt = 0; attempt < 40; attempt++) {
         const ang = (i / targetCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
-        const dist = 22 + Math.random() * 34;
-        const cand = {
-          x: clamp(centerX + Math.cos(ang) * dist, 80, w - 80),
-          y: clamp(centerY + Math.sin(ang) * dist, 80, h - 80),
+        const dist = innerMinDist + Math.random() * Math.max(4, innerMaxDist - innerMinDist);
+        const cand: Circle2D = {
+          x: centerX + Math.cos(ang) * dist,
+          y: centerY + Math.sin(ang) * dist,
           r: targetR,
         };
-        const overlapsTarget = targets.some((t) => distance(cand, t) < t.r + cand.r + 18);
-        if (!overlapsTarget) {
+        if (
+          isCircleInBounds(cand, bounds, 4) &&
+          hasMinimumClearance(cand, targets, minTargetGap)
+        ) {
           targets.push(cand);
           placed = true;
           break;
         }
       }
       if (!placed) {
-        const ang = (i / targetCount) * Math.PI * 2;
-        targets.push({
-          x: clamp(centerX + Math.cos(ang) * 44, 80, w - 80),
-          y: clamp(centerY + Math.sin(ang) * 44, 80, h - 80),
-          r: targetR,
-        });
+        const ringDist = innerMaxDist * 0.85;
+        for (let step = 0; step < 24; step++) {
+          const ang = ((i / targetCount) + step / 24) * Math.PI * 2;
+          const cand: Circle2D = {
+            x: centerX + Math.cos(ang) * ringDist,
+            y: centerY + Math.sin(ang) * ringDist,
+            r: targetR,
+          };
+          if (
+            isCircleInBounds(cand, bounds, 2) &&
+            hasMinimumClearance(cand, targets, minTargetGap)
+          ) {
+            targets.push(cand);
+            break;
+          }
+        }
       }
     }
 
-    // 2. Place hazards on an outer ring scaled subtly by tier & precisionFactor
-    const baseOuterDist = clamp(
-      (134 - tier * 2.6) / Math.pow(cfg.precisionFactor, 0.3),
-      96,
-      142
-    );
-    const minTargetClearance = targetR + hazardR + 34;
+    // 2. Place hazards on outer ring with strict non-overlapping clearance from all targets & hazards
     for (let i = 0; i < hazardCount; i++) {
       let placed = false;
-      for (let attempt = 0; attempt < 40; attempt++) {
-        const ang = (i / hazardCount) * Math.PI * 2 + 0.45 + attempt * 0.14;
-        const dist = baseOuterDist + (attempt % 4) * 12;
-        const cand = {
-          x: clamp(centerX + Math.cos(ang) * dist, 42, w - 42),
-          y: clamp(centerY + Math.sin(ang) * dist, 42, h - 42),
+      for (let attempt = 0; attempt < 48; attempt++) {
+        const ang = (i / hazardCount) * Math.PI * 2 + 0.45 + attempt * 0.16;
+        const dist = Math.min(maxClusterRadius, outerDist + (attempt % 3) * 6);
+        const cand: Circle2D = {
+          x: centerX + Math.cos(ang) * dist,
+          y: centerY + Math.sin(ang) * dist,
           r: hazardR,
         };
-        const nearTarget = targets.some((t) => distance(cand, t) < minTargetClearance);
-        const nearHazard = hazards.some((hz) => distance(cand, hz) < hazardR * 2 + 28);
-        if (!nearTarget && !nearHazard) {
+        if (
+          isCircleInBounds(cand, bounds, 4) &&
+          hasMinimumClearance(cand, targets, minHazardToTargetGap) &&
+          hasMinimumClearance(cand, hazards, minHazardGap)
+        ) {
           hazards.push(cand);
           placed = true;
           break;
         }
       }
       if (!placed) {
-        const ang = (i / hazardCount) * Math.PI * 2 + 0.5;
-        hazards.push({
-          x: clamp(centerX + Math.cos(ang) * 140, 42, w - 42),
-          y: clamp(centerY + Math.sin(ang) * 140, 42, h - 42),
-          r: hazardR,
-        });
+        for (let step = 0; step < 36; step++) {
+          const ang = (step / 36) * Math.PI * 2 + i * 0.35;
+          const cand: Circle2D = {
+            x: centerX + Math.cos(ang) * outerDist,
+            y: centerY + Math.sin(ang) * outerDist,
+            r: hazardR,
+          };
+          if (
+            isCircleInBounds(cand, bounds, 2) &&
+            hasMinimumClearance(cand, targets, minHazardToTargetGap) &&
+            hasMinimumClearance(cand, hazards, minHazardGap)
+          ) {
+            hazards.push(cand);
+            break;
+          }
+        }
       }
     }
 
@@ -501,18 +644,36 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   const spawnScrollRound = (
     tier: number,
     roundIdx: number,
+    canvasHeight: number,
     elapsedMs: number
   ): ScrollThumbState => {
     const cfg = configRef.current;
-    const bandHalfWidth = getScrollBandHalf(tier, cfg.precisionFactor);
+    const { trackHeight } = getScrollTrackBounds(canvasHeight);
+    const bandHalfWidth = getScrollBandHalf(tier, cfg.precisionFactor, canvasHeight);
     const maxTimeMs = getScrollMaxTimeMs(tier, cfg.speedFactor);
-    const bandCenter = 150 + Math.random() * 700;
+    const edgeMarginUnits = clamp((14 / trackHeight) * 1000, 16, 48);
+    const minCenter = edgeMarginUnits + bandHalfWidth;
+    const maxCenter = 1000 - edgeMarginUnits - bandHalfWidth;
+    const startNeedle = 500;
+    const minTravelUnits = bandHalfWidth + 45;
+
+    let bandCenter = (minCenter + maxCenter) * 0.5;
+    if (maxCenter > minCenter) {
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const candidate = minCenter + Math.random() * (maxCenter - minCenter);
+        if (Math.abs(candidate - startNeedle) >= minTravelUnits || attempt === 15) {
+          bandCenter = candidate;
+          break;
+        }
+      }
+    }
+
     const actions: ('middle' | 'thumb' | 'space_or_click')[] =
       tier >= 3
         ? ['space_or_click', 'middle', 'thumb']
         : ['space_or_click', 'middle'];
     return {
-      needleValue: 500,
+      needleValue: startNeedle,
       bandCenter,
       bandHalfWidth,
       confirmAction: actions[roundIdx % actions.length],
@@ -548,12 +709,25 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     if (simRef.current.width !== w || simRef.current.height !== h) {
       simRef.current.width = w;
       simRef.current.height = h;
-      if (configRef.current.drillId === 'path') {
+      const cfg = configRef.current;
+      if (cfg.drillId === 'path') {
         simRef.current.pathPoints = buildSplinePath(
           PATH_TEMPLATES[simRef.current.pathIndex % PATH_TEMPLATES.length],
           w,
           h
         );
+      } else if (cfg.drillId === 'scroll_thumb' && simRef.current.scrollState) {
+        const st = simRef.current.scrollState;
+        const { trackHeight } = getScrollTrackBounds(h);
+        st.bandHalfWidth = getScrollBandHalf(
+          simRef.current.liveTier,
+          cfg.precisionFactor,
+          h
+        );
+        const edgeMarginUnits = clamp((14 / trackHeight) * 1000, 16, 48);
+        const minCenter = edgeMarginUnits + st.bandHalfWidth;
+        const maxCenter = Math.max(minCenter, 1000 - edgeMarginUnits - st.bandHalfWidth);
+        st.bandCenter = clamp(st.bandCenter, minCenter, maxCenter);
       }
     }
   };
@@ -591,6 +765,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     usedFallback: boolean
   ) => {
     const cfg = configRef.current;
+    const { trackTop, trackHeight } = getScrollTrackBounds(s.height);
     const dist = Math.abs(st.needleValue - st.bandCenter);
     if (dist <= st.bandHalfWidth) {
       s.hits += 1;
@@ -603,23 +778,28 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       }
       s.feedbacks.push({
         x: s.width * 0.5 + 110,
-        y: (st.bandCenter / 1000) * (s.height - 96) + 48,
+        y: trackTop + (st.bandCenter / 1000) * trackHeight,
         text: usedFallback ? 'Locked (Space)' : 'Locked Clean',
         color: themeRef.current.ok,
         createdAt: performance.now(),
       });
       s.scrollRoundsDone += 1;
-      s.scrollState = spawnScrollRound(s.liveTier, s.scrollRoundsDone, s.elapsedMs);
+      s.scrollState = spawnScrollRound(
+        s.liveTier,
+        s.scrollRoundsDone,
+        s.height,
+        s.elapsedMs
+      );
     } else {
       s.misses += 1;
       s.streak = 0;
       if (cfg.adaptiveMode) {
         s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
-        st.bandHalfWidth = getScrollBandHalf(s.liveTier, cfg.precisionFactor);
+        st.bandHalfWidth = getScrollBandHalf(s.liveTier, cfg.precisionFactor, s.height);
       }
       s.feedbacks.push({
         x: s.width * 0.5 + 110,
-        y: (st.needleValue / 1000) * (s.height - 96) + 48,
+        y: trackTop + (st.needleValue / 1000) * trackHeight,
         text: `Off Band (${Math.round(dist)}u)`,
         color: themeRef.current.err,
         createdAt: performance.now(),
@@ -912,9 +1092,11 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             s.scrollState = spawnScrollRound(
               s.liveTier,
               s.scrollRoundsDone,
+              s.height,
               s.elapsedMs
             );
           } else if (s.elapsedMs - s.scrollState.spawnElapsedMs >= s.scrollState.maxTimeMs) {
+            const { trackTop, trackHeight } = getScrollTrackBounds(s.height);
             s.misses += 1;
             s.streak = 0;
             if (cfg.adaptiveMode) {
@@ -922,7 +1104,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             }
             s.feedbacks.push({
               x: s.width * 0.5 + 110,
-              y: (s.scrollState.bandCenter / 1000) * (s.height - 96) + 48,
+              y: trackTop + (s.scrollState.bandCenter / 1000) * trackHeight,
               text: 'Timeout',
               color: themeRef.current.warn,
               createdAt: now,
@@ -931,6 +1113,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             s.scrollState = spawnScrollRound(
               s.liveTier,
               s.scrollRoundsDone,
+              s.height,
               s.elapsedMs
             );
           }
@@ -1508,12 +1691,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       }
       ctx.restore();
     } else if (cfg.drillId === 'scroll_thumb') {
+      const { trackTop, trackHeight } = getScrollTrackBounds(h);
       const st =
         s.scrollState ??
         ({
           needleValue: 500,
           bandCenter: 320,
-          bandHalfWidth: 48,
+          bandHalfWidth: getScrollBandHalf(s.liveTier, cfg.precisionFactor, h),
           confirmAction: 'space_or_click',
           inBandMs: 0,
           lastWheelTime: now,
@@ -1521,11 +1705,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           maxTimeMs: 5600,
         } as ScrollThumbState);
 
-      const trackTop = 54;
-      const trackBottom = h - 44;
-      const trackHeight = trackBottom - trackTop;
       const centerX = w * 0.5;
-      const valToY = (v: number) => trackTop + (v / 1000) * trackHeight;
+      const valToY = (v: number) => trackTop + (clamp(v, 0, 1000) / 1000) * trackHeight;
       const remainMs = Math.max(0, st.maxTimeMs - (s.elapsedMs - st.spawnElapsedMs));
       const remainRatio = state === 'running' ? clamp(remainMs / st.maxTimeMs, 0, 1) : 1;
 
@@ -1553,17 +1734,17 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       }
       ctx.globalAlpha = 1;
 
-      // Target Band
-      const bandTop = valToY(clamp(st.bandCenter - st.bandHalfWidth, 0, 1000));
-      const bandBot = valToY(clamp(st.bandCenter + st.bandHalfWidth, 0, 1000));
+      // Target Band strictly bounded within vernier box
+      const bandTop = valToY(st.bandCenter - st.bandHalfWidth);
+      const bandBot = valToY(st.bandCenter + st.bandHalfWidth);
       const inBand =
         Math.abs(st.needleValue - st.bandCenter) <= st.bandHalfWidth;
 
       ctx.fillStyle = inBand ? t.okSoftRgba : t.accentSoftRgba;
       ctx.strokeStyle = inBand ? t.ok : t.accent;
       ctx.lineWidth = 2;
-      ctx.fillRect(centerX - 54, bandTop, 108, Math.max(8, bandBot - bandTop));
-      ctx.strokeRect(centerX - 54, bandTop, 108, Math.max(8, bandBot - bandTop));
+      ctx.fillRect(centerX - 54, bandTop, 108, Math.max(12, bandBot - bandTop));
+      ctx.strokeRect(centerX - 54, bandTop, 108, Math.max(12, bandBot - bandTop));
 
       // Live Needle
       const needleY = valToY(st.needleValue);
@@ -1574,16 +1755,18 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       ctx.lineTo(centerX + 74, needleY);
       ctx.stroke();
 
-      // Side readout & confirm instruction
+      // Side readout kept safely inside canvas bounds
       ctx.fillStyle = inBand ? t.ok : t.textPrimary;
       ctx.font = '600 13px "IBM Plex Mono", monospace';
       ctx.textAlign = 'left';
+      const readoutX = Math.min(centerX + 86, w - 125);
+      const readoutY = clamp(needleY + 4, trackTop + 14, trackTop + trackHeight - 6);
       ctx.fillText(
         inBand
           ? `VAL ${Math.round(st.needleValue)} · IN BAND`
           : `VAL ${Math.round(st.needleValue)}`,
-        centerX + 86,
-        needleY + 4
+        readoutX,
+        readoutY
       );
 
       ctx.fillStyle = inBand ? t.ok : t.textSecondary;
@@ -1706,11 +1889,13 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     }
 
     if (cfg.drillId === 'drag_lasso' && s.dragLasso) {
+      const bounds = getDragLassoBounds(s.width, s.height);
       if (s.dragLasso.kind === 'dock' && s.dragLasso.dragging) {
-        s.dragLasso.blockPos = { ...pt };
+        const clampedBlock = clampPointToBounds(pt, s.dragLasso.blockRadius, bounds);
+        s.dragLasso.blockPos = clampedBlock;
         // Check obstacle collision
         for (const obs of s.dragLasso.obstacles) {
-          if (distance(pt, obs) <= obs.r + s.dragLasso.blockRadius * 0.7) {
+          if (distance(clampedBlock, obs) <= obs.r + s.dragLasso.blockRadius * 0.7) {
             s.dragLasso.dragging = false;
             s.dragLasso.blockPos = { ...s.dragLasso.start };
             s.misses += 1;
@@ -1724,8 +1909,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
               );
             }
             s.feedbacks.push({
-              x: pt.x,
-              y: pt.y,
+              x: clampedBlock.x,
+              y: clampedBlock.y,
               text: 'Obstacle Hit',
               color: themeRef.current.err,
               createdAt: performance.now(),
@@ -1734,9 +1919,15 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           }
         }
       } else if (s.dragLasso.kind === 'lasso' && s.dragLasso.drawing) {
+        const clampedPt = clampPointToBounds(pt, 4, {
+          minX: 4,
+          maxX: Math.max(12, s.width - 4),
+          minY: 4,
+          maxY: Math.max(12, s.height - 4),
+        });
         const pts = s.dragLasso.lassoPoints;
-        if (pts.length === 0 || distance(pts[pts.length - 1], pt) >= 6) {
-          pts.push(pt);
+        if (pts.length === 0 || distance(pts[pts.length - 1], clampedPt) >= 6) {
+          pts.push(clampedPt);
         }
       }
     }
@@ -1973,11 +2164,11 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     } else if (cfg.drillId === 'drag_lasso' && s.dragLasso) {
       if (s.dragLasso.kind === 'dock' && s.dragLasso.dragging) {
         s.dragLasso.dragging = false;
-        if (distance(pt, s.dragLasso.dock) <= s.dragLasso.dockRadius) {
+        if (distance(s.dragLasso.blockPos, s.dragLasso.dock) <= s.dragLasso.dockRadius) {
           s.hits += 1;
           s.streak += 1;
           s.bestStreak = Math.max(s.bestStreak, s.streak);
-          s.driftSamples.push(distance(pt, s.dragLasso.dock) * 0.25);
+          s.driftSamples.push(distance(s.dragLasso.blockPos, s.dragLasso.dock) * 0.25);
           if (cfg.adaptiveMode) {
             s.liveTier = clamp(s.liveTier + (s.streak >= 2 ? 0.4 : 0.3), 1, MAX_TIER);
           }
@@ -2087,14 +2278,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           : e.deltaMode === 2
           ? e.deltaY * 120
           : e.deltaY;
-      const bandHalf = s.scrollState.bandHalfWidth;
-      let step = 0;
-      if (Math.abs(rawDelta) >= 40) {
-        const notchStep = clamp(bandHalf * 0.38, 4.5, 16);
-        step = Math.sign(rawDelta) * notchStep;
-      } else {
-        step = clamp(rawDelta * 0.22, -14, 14);
-      }
+      const step = getScrollStepUnits(rawDelta, s.scrollState.bandHalfWidth, s.height);
       s.scrollState.needleValue = clamp(s.scrollState.needleValue + step, 0, 1000);
       s.scrollState.lastWheelTime = performance.now();
     };
