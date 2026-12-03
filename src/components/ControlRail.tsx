@@ -1,17 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen, Pause, Play, RotateCcw, Search, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookOpen, Pause, Play, RotateCcw } from 'lucide-react';
 import type {
   DailyCircuitStage,
   DrillConfig,
   DrillId,
   DrillRunState,
 } from '../types/ergo';
-import {
-  ALL_DRILL_ORDER,
-  DRILL_CATALOG,
-  matchesDrillSearch,
-} from '../utils/storage';
+import { ALL_DRILL_ORDER, DRILL_CATALOG } from '../utils/storage';
 import { DrillIcon } from './DrillIcon';
+import { DrillSearchDropdown } from './DrillSearchDropdown';
 import { DrillVisualGuide } from './DrillVisualGuide';
 import { InfoTooltip } from './InfoTooltip';
 
@@ -47,12 +44,6 @@ export const ControlRail: React.FC<ControlRailProps> = ({
   const meta = DRILL_CATALOG[config.drillId];
   const isLocked = runState === 'running' || runState === 'countdown';
   const [showGuide, setShowGuide] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const filteredDrills = useMemo(
-    () => supportedDrills.filter((id) => matchesDrillSearch(id, searchQuery)),
-    [supportedDrills, searchQuery]
-  );
 
   return (
     <aside className="w-full lg:w-[296px] shrink-0 lg:h-full bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 flex flex-col justify-between gap-2.5 overflow-y-auto transition-colors">
@@ -147,81 +138,51 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                 Exercise Module
               </span>
               <span className="font-mono tabular-nums text-[var(--ea-text-muted)]">
-                {searchQuery.trim()
-                  ? `${filteredDrills.length}/${supportedDrills.length}`
-                  : meta.primaryMetricLabel}
+                {meta.primaryMetricLabel}
               </span>
             </div>
 
-            {/* Search Input for Drill Name or Primary Focus */}
-            <div className="relative mb-2">
-              <Search
-                className="w-3.5 h-3.5 text-[var(--ea-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchQuery}
+            {/* Autocomplete Search Dropdown for Drill Name or Focus Words */}
+            <div className="mb-2">
+              <DrillSearchDropdown
+                compact
+                supportedDrills={supportedDrills}
+                activeDrillId={config.drillId}
                 disabled={isLocked}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter name or focus (speed, precision...)"
-                aria-label="Filter drills by name or primary training focus"
-                className="w-full h-7 pl-7 pr-7 text-[11px] rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] text-[var(--ea-text)] placeholder:text-[var(--ea-text-muted)] focus:outline-none focus:border-[var(--ea-accent)] disabled:opacity-60"
+                placeholder="Search name or focus..."
+                onSelectDrill={onSelectDrill}
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear drill search"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--ea-text-muted)] hover:text-[var(--ea-text)] cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
             </div>
 
-            {filteredDrills.length === 0 ? (
-              <div className="py-3 px-2.5 rounded-lg border border-[var(--ea-border-subtle)] bg-[var(--ea-surface-alt)] flex items-center justify-between gap-2 text-[11px] text-[var(--ea-text-muted)]">
-                <span className="truncate">No matching drills</span>
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="text-[var(--ea-accent)] font-medium hover:underline shrink-0 cursor-pointer"
-                >
-                  Clear
-                </button>
-              </div>
-            ) : (
-              <div
-                role="group"
-                aria-label="Exercise module selector"
-                className="grid grid-cols-2 gap-1"
-              >
-                {filteredDrills.map((id) => {
-                  const item = DRILL_CATALOG[id];
-                  const active = config.drillId === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={isLocked}
-                      title={`${item.name} — ${item.biomechanicalFocus}`}
-                      aria-label={item.name}
-                      aria-pressed={active}
-                      onClick={() => onSelectDrill(id)}
-                      className={`h-7 px-2 rounded-lg border flex items-center gap-1.5 text-[11px] font-medium transition-colors min-w-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                        active
-                          ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
-                          : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
-                      }`}
-                    >
-                      <DrillIcon drillId={id} className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{item.shortName}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <div
+              role="group"
+              aria-label="Exercise module selector"
+              className="grid grid-cols-2 gap-1"
+            >
+              {supportedDrills.map((id) => {
+                const item = DRILL_CATALOG[id];
+                const active = config.drillId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={isLocked}
+                    title={`${item.name} — ${item.biomechanicalFocus}`}
+                    aria-label={item.name}
+                    aria-pressed={active}
+                    onClick={() => onSelectDrill(id)}
+                    className={`h-7 px-2 rounded-lg border flex items-center gap-1.5 text-[11px] font-medium transition-colors min-w-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                      active
+                        ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
+                        : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
+                    }`}
+                  >
+                    <DrillIcon drillId={id} className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{item.shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

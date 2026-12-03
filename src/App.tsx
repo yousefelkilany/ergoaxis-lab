@@ -18,9 +18,11 @@ import type {
   InputProfileId,
   LabStorage,
   LiveMetrics,
+  ProfileTrainingData,
   SessionRecord,
 } from './types/ergo';
 import {
+  applyImportedProfileData,
   DRILL_CATALOG,
   getActiveProfileData,
   getSupportedDrillsForProfile,
@@ -341,6 +343,22 @@ export default function App() {
     }));
   };
 
+  const handleImportProfileData = (importedData: ProfileTrainingData) => {
+    const next = applyImportedProfileData(storage, importedData);
+    setStorage(next);
+    setCircuitModeActive(false);
+    setCircuitFinished(false);
+    setCircuitStages(buildInitialStages(next));
+    setActiveStageIdx(0);
+    const nextProfile = getActiveProfileData(next);
+    setConfig((prev) => ({
+      ...prev,
+      tier: nextProfile.adaptiveTiers[prev.drillId],
+      speedFactor: nextProfile.adaptiveSpeedFactors[prev.drillId] ?? 1.0,
+      precisionFactor: nextProfile.adaptivePrecisionFactors[prev.drillId] ?? 1.0,
+    }));
+  };
+
   const showWorkspace =
     activeView === 'studio' || (activeView === 'workout' && circuitModeActive);
   const isRunLocked = runState === 'running' || runState === 'countdown';
@@ -493,6 +511,7 @@ export default function App() {
             storage={storage}
             onChangeRadarAxes={handleChangeRadarAxes}
             onResetProfileData={handleResetProfileData}
+            onImportProfileData={handleImportProfileData}
           />
         )}
       </main>

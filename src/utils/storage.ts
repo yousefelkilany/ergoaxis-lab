@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import type {
   AxisCalibration,
   DrillId,
@@ -797,4 +798,593 @@ export function exportSessionsAsCsv(
     ].join(',');
   });
   return [headers.join(','), ...rows].join('\n');
+}
+
+const STOP_WORDS = new Set(['and', 'or', 'to', 'the', 'of', 'in', 'for', 'with', 'on']);
+
+export function getMatchingDrillWords(
+  supportedDrills: DrillId[],
+  rawQuery: string,
+  limit = 6
+): { word: string; matchCount: number }[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return [];
+
+  const wordCounts = new Map<string, number>();
+
+  supportedDrills.forEach((id) => {
+    const meta = DRILL_CATALOG[id];
+    if (!meta) return;
+    const drillWords = new Set<string>();
+
+    meta.focusKeywords.forEach((kw) => {
+      const clean = kw.trim().toLowerCase();
+      if (clean.length >= 2 && !STOP_WORDS.has(clean)) drillWords.add(clean);
+    });
+
+    const textTokens = [meta.name, meta.shortName, meta.biomechanicalFocus, meta.primaryMetricLabel]
+      .join(' ')
+      .toLowerCase()
+      .split(/[^a-z0-9-]+/);
+
+    textTokens.forEach((tok) => {
+      if (tok.length >= 3 && !STOP_WORDS.has(tok)) {
+        drillWords.add(tok);
+      }
+    });
+
+    drillWords.forEach((w) => {
+      if (w.includes(q)) {
+        wordCounts.set(w, (wordCounts.get(w) ?? 0) + 1);
+      }
+    });
+  });
+
+  return Array.from(wordCounts.entries())
+    .map(([word, matchCount]) => ({ word, matchCount }))
+    .sort((a, b) => {
+      const aExact = a.word === q ? 1 : 0;
+      const bExact = b.word === q ? 1 : 0;
+      if (aExact !== bExact) return bExact - aExact;
+
+      const aStarts = a.word.startsWith(q) ? 1 : 0;
+      const bStarts = b.word.startsWith(q) ? 1 : 0;
+      if (aStarts !== bStarts) return bStarts - aStarts;
+
+      if (a.matchCount !== b.matchCount) return b.matchCount - a.matchCount;
+      return a.word.localeCompare(b.word);
+    })
+    .slice(0, limit);
+}
+
+export async function exportAllProfilesZip(storage: LabStorage): Promise<Blob> {
+  const zip = new JSZip();
+  INPUT_PROFILE_ORDER.forEach((pid) => {
+    const profile = storage.profiles[pid] ?? createDefaultProfileData(pid);
+    const csv = exportSessionsAsCsv(profile.sessions, pid);
+    zip.file(`${pid}.csv`, csv);
+  });
+  return zip.generateAsync({ type: 'blob' });
+}
+
+export interface ValidatedProfileImport {
+  format: 'csv' | 'json';
+  fileName: string;
+  sessionsCount: number;
+  drillsCovered: DrillId[];
+  meanAccuracyPct: number;
+  profileData: ProfileTrainingData;
+  warnings: string[];
+}
+
+export type ImportValidationOutcome =
+  | { valid: true; data: ValidatedProfileImport }
+  | { valid: false; error: string };
+
+function parseCsvRow(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function buildProfileDataFromValidatedSessions(
+  sessions: SessionRecord[],
+  targetProfileId: InputProfileId
+): ProfileTrainingData {
+  const defaults = createDefaultProfileData(targetProfileId);
+  const supported = getSupportedDrillsForProfile(targetProfileId);
+
+  const sortedNewestFirst = [...sessions].sort(
+    (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
+  );
+  const capped = sortedNewestFirst.slice(0, 120);
+
+  const personalBests: Partial<Record<DrillId, SessionRecord>> = {};
+  const adaptiveTiers = { ...defaults.adaptiveTiers };
+  const adaptiveSpeedFactors = { ...defaults.adaptiveSpeedFactors };
+  const adaptivePrecisionFactors = { ...defaults.adaptivePrecisionFactors };
+  const seenLatestDrill = new Set<DrillId>();
+
+  let totalTrainingSeconds = 0;
+  const dateKeys = new Set<string>();
+
+  capped.forEach((s) => {
+    const passed = isSessionQualifiedPass(s);
+    const normalized: SessionRecord = {
+      ...s,
+      inputProfileId: targetProfileId,
+      passed,
+    };
+
+    if (!seenLatestDrill.has(s.drillId)) {
+      seenLatestDrill.add(s.drillId);
+      adaptiveTiers[s.drillId] = Math.max(1, Math.min(10, Math.round(s.tierReached)));
+      adaptiveSpeedFactors[s.drillId] = clampTempoFactor(s.speedFactor ?? 1.0);
+      adaptivePrecisionFactors[s.drillId] = clampTightnessFactor(s.precisionFactor ?? 1.0);
+    }
+
+    const prevBest = personalBests[s.drillId];
+    if (s.score > 0 && (!prevBest || s.score > prevBest.score)) {
+      personalBests[s.drillId] = { ...normalized, isPersonalBest: true };
+    }
+
+    totalTrainingSeconds += s.durationSec;
+    dateKeys.add(getLocalDateKey(new Date(s.timestamp)));
+  });
+
+  const bestIds = new Set(
+    Object.values(personalBests)
+      .filter((b): b is SessionRecord => Boolean(b))
+      .map((b) => b.id)
+  );
+
+  const finalSessions = capped.map((s) => ({
+    ...s,
+    inputProfileId: targetProfileId,
+    passed: isSessionQualifiedPass(s),
+    isPersonalBest: bestIds.has(s.id),
+  }));
+
+  let dailyStreak = 0;
+  let lastWorkoutDate: string | null = null;
+  if (dateKeys.size > 0) {
+    const sortedDates = Array.from(dateKeys).sort();
+    lastWorkoutDate = sortedDates[sortedDates.length - 1];
+    dailyStreak = 1;
+    for (let i = sortedDates.length - 1; i > 0; i--) {
+      const cur = new Date(`${sortedDates[i]}T00:00:00`);
+      const prev = new Date(`${sortedDates[i - 1]}T00:00:00`);
+      const diffDays = Math.round((cur.getTime() - prev.getTime()) / 86400000);
+      if (diffDays === 1) {
+        dailyStreak += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return {
+    adaptiveTiers,
+    adaptiveSpeedFactors,
+    adaptivePrecisionFactors,
+    axisCalibrations: buildCalibrationsFromSessions(finalSessions, personalBests),
+    personalBests,
+    sessions: finalSessions,
+    dailyStreak,
+    lastWorkoutDate,
+    totalTrainingSeconds,
+    preferredDurationSec: defaults.preferredDurationSec,
+    selectedRadarAxes: [...supported],
+  };
+}
+
+export function validateAndParseProfileImport(
+  fileName: string,
+  rawContent: string,
+  targetProfileId: InputProfileId
+): ImportValidationOutcome {
+  const cleanText = rawContent.replace(/^\uFEFF/, '').trim();
+  if (!cleanText) {
+    return { valid: false, error: 'The selected file is empty.' };
+  }
+
+  const lowerName = fileName.toLowerCase();
+  const looksJson = lowerName.endsWith('.json') || cleanText.startsWith('{') || cleanText.startsWith('[');
+  const supportedSet = new Set(getSupportedDrillsForProfile(targetProfileId));
+  const warnings: string[] = [];
+
+  if (looksJson) {
+    try {
+      const parsed = JSON.parse(cleanText) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { valid: false, error: 'Invalid JSON import: expected a profile data object.' };
+      }
+
+      const rawSessions = parsed.sessions;
+      if (!Array.isArray(rawSessions) || rawSessions.length === 0) {
+        return {
+          valid: false,
+          error: 'Invalid JSON import: missing a non-empty "sessions" array.',
+        };
+      }
+
+      const validSessions: SessionRecord[] = [];
+      let skippedUnsupported = 0;
+
+      for (let i = 0; i < rawSessions.length; i++) {
+        const item = rawSessions[i] as Partial<SessionRecord>;
+        if (!item || typeof item !== 'object') {
+          return { valid: false, error: `Invalid JSON session at index ${i}.` };
+        }
+        if (!item.drillId || !ALL_DRILL_ORDER.includes(item.drillId)) {
+          return {
+            valid: false,
+            error: `Invalid drill id "${String(item.drillId)}" at session ${i + 1}.`,
+          };
+        }
+        const ts = typeof item.timestamp === 'string' ? Date.parse(item.timestamp) : NaN;
+        if (!Number.isFinite(ts)) {
+          return {
+            valid: false,
+            error: `Invalid timestamp at session ${i + 1}.`,
+          };
+        }
+        const tierStart = Number(item.tierStart);
+        const tierReached = Number(item.tierReached);
+        const score = Number(item.score);
+        const accuracyPct = Number(item.accuracyPct);
+        const avgDriftPx = Number(item.avgDriftPx);
+        const avgSpeedPxPerSec = Number(item.avgSpeedPxPerSec);
+        const throughputBitsPerSec = Number(item.throughputBitsPerSec);
+        const durationSec = Number(item.durationSec);
+        const hits = Number(item.hits);
+        const misses = Number(item.misses);
+
+        if (
+          !Number.isFinite(tierStart) ||
+          tierStart < 1 ||
+          tierStart > 10 ||
+          !Number.isFinite(tierReached) ||
+          tierReached < 1 ||
+          tierReached > 10 ||
+          !Number.isFinite(score) ||
+          score < 0 ||
+          !Number.isFinite(accuracyPct) ||
+          accuracyPct < 0 ||
+          accuracyPct > 100 ||
+          !Number.isFinite(avgDriftPx) ||
+          avgDriftPx < 0 ||
+          !Number.isFinite(avgSpeedPxPerSec) ||
+          avgSpeedPxPerSec < 0 ||
+          !Number.isFinite(throughputBitsPerSec) ||
+          throughputBitsPerSec < 0 ||
+          !Number.isFinite(durationSec) ||
+          durationSec <= 0 ||
+          !Number.isFinite(hits) ||
+          hits < 0 ||
+          !Number.isFinite(misses) ||
+          misses < 0
+        ) {
+          return {
+            valid: false,
+            error: `Out-of-range numeric telemetry in session ${i + 1}.`,
+          };
+        }
+
+        if (!supportedSet.has(item.drillId)) {
+          skippedUnsupported += 1;
+          continue;
+        }
+
+        validSessions.push({
+          id: typeof item.id === 'string' && item.id ? item.id : `${item.drillId}_${ts}_${i}`,
+          timestamp: new Date(ts).toISOString(),
+          inputProfileId: targetProfileId,
+          mode: item.mode === 'daily' ? 'daily' : 'freeplay',
+          drillId: item.drillId,
+          tierStart,
+          tierReached,
+          speedFactorStart:
+            item.speedFactorStart !== undefined
+              ? clampTempoFactor(Number(item.speedFactorStart))
+              : undefined,
+          precisionFactorStart:
+            item.precisionFactorStart !== undefined
+              ? clampTightnessFactor(Number(item.precisionFactorStart))
+              : undefined,
+          speedFactor: clampTempoFactor(Number(item.speedFactor ?? 1.0)),
+          precisionFactor: clampTightnessFactor(Number(item.precisionFactor ?? 1.0)),
+          passed: typeof item.passed === 'boolean' ? item.passed : undefined,
+          score: Math.round(score),
+          accuracyPct: Number(accuracyPct.toFixed(1)),
+          avgDriftPx: Number(avgDriftPx.toFixed(2)),
+          avgSpeedPxPerSec: Math.round(avgSpeedPxPerSec),
+          throughputBitsPerSec: Number(throughputBitsPerSec.toFixed(2)),
+          durationSec: Math.round(durationSec),
+          hits: Math.round(hits),
+          misses: Math.round(misses),
+        });
+      }
+
+      if (validSessions.length === 0) {
+        return {
+          valid: false,
+          error: `No sessions in this file are supported on ${INPUT_PROFILE_CATALOG[targetProfileId].label}.`,
+        };
+      }
+
+      if (skippedUnsupported > 0) {
+        warnings.push(
+          `Skipped ${skippedUnsupported} session(s) for hardware drills not supported on ${INPUT_PROFILE_CATALOG[targetProfileId].label}.`
+        );
+      }
+
+      const normalized = normalizeProfileData(
+        {
+          ...(parsed as Partial<ProfileTrainingData>),
+          sessions: validSessions,
+        },
+        targetProfileId,
+        true
+      );
+
+      const drillsCovered = Array.from(new Set(validSessions.map((s) => s.drillId)));
+      const meanAccuracyPct =
+        validSessions.reduce((sum, s) => sum + s.accuracyPct, 0) / validSessions.length;
+
+      return {
+        valid: true,
+        data: {
+          format: 'json',
+          fileName,
+          sessionsCount: normalized.sessions.length,
+          drillsCovered,
+          meanAccuracyPct: Number(meanAccuracyPct.toFixed(1)),
+          profileData: normalized,
+          warnings,
+        },
+      };
+    } catch {
+      return {
+        valid: false,
+        error: 'Failed to parse JSON file. Ensure it is valid ErgoAxis Lab JSON or CSV.',
+      };
+    }
+  }
+
+  // CSV validation path
+  const lines = cleanText.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length < 2) {
+    return {
+      valid: false,
+      error: 'CSV file must contain a header row and at least one recorded drill session.',
+    };
+  }
+
+  const headerCells = parseCsvRow(lines[0]).map((h) => h.toLowerCase());
+  const colIndex = new Map<string, number>();
+  headerCells.forEach((h, idx) => {
+    if (h) colIndex.set(h, idx);
+  });
+
+  const requiredCols = [
+    'timestamp',
+    'drill',
+    'tier_start',
+    'tier_reached',
+    'score',
+    'accuracy_pct',
+    'avg_drift_px',
+    'avg_speed_px_s',
+    'throughput_bits_s',
+    'duration_sec',
+    'hits',
+    'misses',
+  ];
+
+  const missingCols = requiredCols.filter((c) => !colIndex.has(c));
+  if (missingCols.length > 0) {
+    return {
+      valid: false,
+      error: `Invalid CSV format: missing required column(s): ${missingCols.join(', ')}.`,
+    };
+  }
+
+  const getCell = (row: string[], key: string): string => {
+    const idx = colIndex.get(key);
+    return idx !== undefined ? (row[idx] ?? '').trim() : '';
+  };
+
+  const validSessions: SessionRecord[] = [];
+  let skippedUnsupported = 0;
+
+  for (let i = 1; i < lines.length; i++) {
+    const rowNum = i + 1;
+    const cells = parseCsvRow(lines[i]);
+    if (cells.length < requiredCols.length) {
+      return {
+        valid: false,
+        error: `CSV row ${rowNum} has fewer columns (${cells.length}) than expected.`,
+      };
+    }
+
+    const rawTs = getCell(cells, 'timestamp');
+    const parsedTs = Date.parse(rawTs);
+    if (!rawTs || !Number.isFinite(parsedTs)) {
+      return {
+        valid: false,
+        error: `CSV row ${rowNum} has an invalid timestamp ("${rawTs || 'empty'}").`,
+      };
+    }
+
+    const rawDrill = getCell(cells, 'drill') as DrillId;
+    if (!ALL_DRILL_ORDER.includes(rawDrill)) {
+      return {
+        valid: false,
+        error: `CSV row ${rowNum} references unknown drill id "${rawDrill || 'empty'}".`,
+      };
+    }
+
+    const rawMode = getCell(cells, 'mode').toLowerCase();
+    if (rawMode && rawMode !== 'daily' && rawMode !== 'freeplay') {
+      return {
+        valid: false,
+        error: `CSV row ${rowNum} has invalid mode "${rawMode}" (expected "daily" or "freeplay").`,
+      };
+    }
+
+    const tierStart = Number(getCell(cells, 'tier_start'));
+    const tierReached = Number(getCell(cells, 'tier_reached'));
+    const tempoRaw = getCell(cells, 'tempo');
+    const tightRaw = getCell(cells, 'tightness');
+    const tempo = tempoRaw ? Number(tempoRaw) : 1.0;
+    const tightness = tightRaw ? Number(tightRaw) : 1.0;
+    const score = Number(getCell(cells, 'score'));
+    const accuracyPct = Number(getCell(cells, 'accuracy_pct'));
+    const avgDriftPx = Number(getCell(cells, 'avg_drift_px'));
+    const avgSpeedPxPerSec = Number(getCell(cells, 'avg_speed_px_s'));
+    const throughputBitsPerSec = Number(getCell(cells, 'throughput_bits_s'));
+    const durationSec = Number(getCell(cells, 'duration_sec'));
+    const hits = Number(getCell(cells, 'hits'));
+    const misses = Number(getCell(cells, 'misses'));
+
+    if (
+      !Number.isFinite(tierStart) ||
+      tierStart < 1 ||
+      tierStart > 10 ||
+      !Number.isFinite(tierReached) ||
+      tierReached < 1 ||
+      tierReached > 10 ||
+      !Number.isFinite(tempo) ||
+      tempo < MIN_TEMPO_FACTOR ||
+      tempo > MAX_TEMPO_FACTOR ||
+      !Number.isFinite(tightness) ||
+      tightness < MIN_TIGHTNESS_FACTOR ||
+      tightness > MAX_TIGHTNESS_FACTOR ||
+      !Number.isFinite(score) ||
+      score < 0 ||
+      !Number.isFinite(accuracyPct) ||
+      accuracyPct < 0 ||
+      accuracyPct > 100 ||
+      !Number.isFinite(avgDriftPx) ||
+      avgDriftPx < 0 ||
+      !Number.isFinite(avgSpeedPxPerSec) ||
+      avgSpeedPxPerSec < 0 ||
+      !Number.isFinite(throughputBitsPerSec) ||
+      throughputBitsPerSec < 0 ||
+      !Number.isFinite(durationSec) ||
+      durationSec <= 0 ||
+      durationSec > 3600 ||
+      !Number.isFinite(hits) ||
+      hits < 0 ||
+      !Number.isFinite(misses) ||
+      misses < 0
+    ) {
+      return {
+        valid: false,
+        error: `CSV row ${rowNum} contains invalid or out-of-range numeric values.`,
+      };
+    }
+
+    const rawPassed = getCell(cells, 'passed').toLowerCase();
+    if (rawPassed && rawPassed !== 'true' && rawPassed !== 'false') {
+      return {
+        valid: false,
+        error: `CSV row ${rowNum} has invalid "passed" flag "${rawPassed}".`,
+      };
+    }
+
+    if (!supportedSet.has(rawDrill)) {
+      skippedUnsupported += 1;
+      continue;
+    }
+
+    validSessions.push({
+      id: `${rawDrill}_${parsedTs}_${i}`,
+      timestamp: new Date(parsedTs).toISOString(),
+      inputProfileId: targetProfileId,
+      mode: rawMode === 'daily' ? 'daily' : 'freeplay',
+      drillId: rawDrill,
+      tierStart,
+      tierReached,
+      speedFactor: clampTempoFactor(tempo),
+      precisionFactor: clampTightnessFactor(tightness),
+      passed: rawPassed ? rawPassed === 'true' : undefined,
+      score: Math.round(score),
+      accuracyPct: Number(accuracyPct.toFixed(1)),
+      avgDriftPx: Number(avgDriftPx.toFixed(2)),
+      avgSpeedPxPerSec: Math.round(avgSpeedPxPerSec),
+      throughputBitsPerSec: Number(throughputBitsPerSec.toFixed(2)),
+      durationSec: Math.round(durationSec),
+      hits: Math.round(hits),
+      misses: Math.round(misses),
+    });
+  }
+
+  if (validSessions.length === 0) {
+    return {
+      valid: false,
+      error: `No sessions in this CSV are supported on ${INPUT_PROFILE_CATALOG[targetProfileId].label}.`,
+    };
+  }
+
+  if (skippedUnsupported > 0) {
+    warnings.push(
+      `Skipped ${skippedUnsupported} row(s) for hardware drills not supported on ${INPUT_PROFILE_CATALOG[targetProfileId].label}.`
+    );
+  }
+
+  const profileData = buildProfileDataFromValidatedSessions(validSessions, targetProfileId);
+  const drillsCovered = Array.from(new Set(profileData.sessions.map((s) => s.drillId)));
+  const meanAccuracyPct =
+    profileData.sessions.reduce((sum, s) => sum + s.accuracyPct, 0) /
+    profileData.sessions.length;
+
+  return {
+    valid: true,
+    data: {
+      format: 'csv',
+      fileName,
+      sessionsCount: profileData.sessions.length,
+      drillsCovered,
+      meanAccuracyPct: Number(meanAccuracyPct.toFixed(1)),
+      profileData,
+      warnings,
+    },
+  };
+}
+
+export function applyImportedProfileData(
+  prev: LabStorage,
+  profileData: ProfileTrainingData
+): LabStorage {
+  const next: LabStorage = {
+    ...prev,
+    version: 5,
+    profiles: {
+      ...prev.profiles,
+      [prev.activeProfileId]: profileData,
+    },
+  };
+  saveLabStorage(next);
+  return next;
 }

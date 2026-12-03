@@ -1,8 +1,17 @@
-import React, { useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
-import type { DrillId, LabStorage } from '../types/ergo';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Archive,
+  CheckCircle2,
+  Download,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { DrillId, LabStorage, ProfileTrainingData } from '../types/ergo';
 import {
   DRILL_CATALOG,
+  exportAllProfilesZip,
   exportSessionsAsCsv,
   getActiveProfileData,
   getAxisMasteryMap,
@@ -12,6 +21,8 @@ import {
   isSessionQualifiedPass,
   sanitizeSelectedRadarAxes,
   selectSmartDailyCircuitDrills,
+  validateAndParseProfileImport,
+  type ValidatedProfileImport,
 } from '../utils/storage';
 import { DrillIcon } from './DrillIcon';
 import { RadarAxisSelector, RadarChart } from './RadarChart';
@@ -20,28 +31,125 @@ interface ProgressViewProps {
   storage: LabStorage;
   onChangeRadarAxes: (axes: DrillId[]) => void;
   onResetProfileData: () => void;
+  onImportProfileData: (profileData: ProfileTrainingData) => void;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
   storage,
   onChangeRadarAxes,
   onResetProfileData,
+  onImportProfileData,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [zipExporting, setZipExporting] = useState(false);
+  const [pendingImport, setPendingImport] = useState<ValidatedProfileImport | null>(
+    null
+  );
+  const [backupDownloaded, setBackupDownloaded] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const profileData = getActiveProfileData(storage);
   const profileMeta = INPUT_PROFILE_CATALOG[storage.activeProfileId];
   const supportedDrills = getSupportedDrillsForProfile(storage.activeProfileId);
 
-  const handleDownloadCsv = () => {
+  useEffect(() => {
+    if (!pendingImport) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingImport(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingImport]);
+
+  const handleDownloadCsv = (suffix = '') => {
     const csv = exportSessionsAsCsv(profileData.sessions, storage.activeProfileId);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `ergoaxis_${storage.activeProfileId}_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    triggerBlobDownload(
+      blob,
+      `ergoaxis_${storage.activeProfileId}${suffix}_${dateStamp}.csv`
+    );
+  };
+
+  const handleDownloadAllProfilesZip = async () => {
+    if (zipExporting) return;
+    setZipExporting(true);
+    try {
+      const zipBlob = await exportAllProfilesZip(storage);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      triggerBlobDownload(zipBlob, `ergoaxis_all_profiles_${dateStamp}.zip`);
+    } finally {
+      setZipExporting(false);
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImportFeedback(null);
+    try {
+      const text = await file.text();
+      const validation = validateAndParseProfileImport(
+        file.name,
+        text,
+        storage.activeProfileId
+      );
+      if (!validation.valid) {
+        setImportFeedback({
+          type: 'error',
+          message: validation.error,
+        });
+        return;
+      }
+
+      setBackupDownloaded(false);
+      setPendingImport(validation.data);
+    } catch {
+      setImportFeedback({
+        type: 'error',
+        message: 'Could not read the selected file.',
+      });
+    }
+  };
+
+  const handleDownloadBackup = () => {
+    handleDownloadCsv('_backup');
+    setBackupDownloaded(true);
+  };
+
+  const handleApplyImport = (withBackupFirst: boolean) => {
+    if (!pendingImport) return;
+    if (withBackupFirst && !backupDownloaded) {
+      handleDownloadCsv('_backup');
+    }
+    onImportProfileData(pendingImport.profileData);
+    setImportFeedback({
+      type: 'success',
+      message: `Imported ${pendingImport.sessionsCount} validated session${
+        pendingImport.sessionsCount === 1 ? '' : 's'
+      } into ${profileMeta.label}${
+        pendingImport.warnings.length > 0 ? ` (${pendingImport.warnings[0]})` : '.'
+      }`,
+    });
+    setPendingImport(null);
+    setBackupDownloaded(false);
   };
 
   // Build recent 20 sessions accuracy trend polyline (chronological left->right)
@@ -80,22 +188,51 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,.json,text/csv,application/json"
+            onChange={handleFileChange}
+            className="hidden"
+            aria-label={`Import statistics file for ${profileMeta.label}`}
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import Stats</span>
+          </button>
+
           <button
             type="button"
             disabled={profileData.sessions.length === 0}
-            onClick={handleDownloadCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={() => handleDownloadCsv('')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={zipExporting}
+            onClick={handleDownloadAllProfilesZip}
+            title="Download a .zip archive containing separate CSV files for all 4 input profiles"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>{zipExporting ? 'Zipping...' : 'Export All Profiles (.zip)'}</span>
           </button>
 
           {!confirmReset ? (
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[var(--ea-err)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-err)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Reset {profileMeta.shortLabel} Data</span>
@@ -123,6 +260,34 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           )}
         </div>
       </div>
+
+      {importFeedback && (
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-xs ${
+            importFeedback.type === 'error'
+              ? 'bg-[var(--ea-warn-soft)] border-[var(--ea-err)] text-[var(--ea-text)]'
+              : 'bg-[var(--ea-ok-soft)] border-[var(--ea-ok-border)] text-[var(--ea-text)]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            {importFeedback.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-[var(--ea-err)] shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[var(--ea-ok)] shrink-0" />
+            )}
+            <span>{importFeedback.message}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setImportFeedback(null)}
+            aria-label="Dismiss notification"
+            className="p-1 text-[var(--ea-text-muted)] hover:text-[var(--ea-text)] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Radar + Accuracy Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -394,6 +559,146 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Validated Import Backup Prompt Modal */}
+      {pendingImport && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setPendingImport(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-backup-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--ea-accent)]">
+                  File Validated · {pendingImport.format.toUpperCase()}
+                </span>
+                <h2
+                  id="import-backup-modal-title"
+                  className="text-lg font-bold text-[var(--ea-text)] mt-0.5"
+                >
+                  Back Up {profileMeta.label} Before Importing
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                aria-label="Cancel import"
+                className="p-1 text-[var(--ea-text-muted)] hover:text-[var(--ea-text)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] p-3.5 text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--ea-text-muted)]">Source file</span>
+                <span className="font-mono text-[var(--ea-text)] truncate max-w-[260px]">
+                  {pendingImport.fileName}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--ea-border-subtle)] font-mono tabular-nums">
+                <div>
+                  <span className="block text-[10px] text-[var(--ea-text-muted)] uppercase">
+                    Sessions
+                  </span>
+                  <span className="text-sm font-semibold text-[var(--ea-text)]">
+                    {pendingImport.sessionsCount}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[var(--ea-text-muted)] uppercase">
+                    Drills
+                  </span>
+                  <span className="text-sm font-semibold text-[var(--ea-text)]">
+                    {pendingImport.drillsCovered.length}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[var(--ea-text-muted)] uppercase">
+                    Mean Acc
+                  </span>
+                  <span className="text-sm font-semibold text-[var(--ea-text)]">
+                    {pendingImport.meanAccuracyPct}%
+                  </span>
+                </div>
+              </div>
+              {pendingImport.warnings.length > 0 && (
+                <p className="text-[11px] text-[var(--ea-warn)] pt-1">
+                  {pendingImport.warnings.join(' ')}
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-[var(--ea-border)] p-3.5 space-y-2.5">
+              <p className="text-xs text-[var(--ea-text-secondary)] leading-relaxed">
+                Applying this file will replace the current{' '}
+                <span className="font-semibold text-[var(--ea-text)]">
+                  {profileMeta.label}
+                </span>{' '}
+                statistics ({profileData.sessions.length} recorded run
+                {profileData.sessions.length === 1 ? '' : 's'}). Would you like to
+                download a backup CSV of your current profile first?
+              </p>
+
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:border-[var(--ea-accent)] rounded-lg transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {backupDownloaded
+                      ? 'Backup Downloaded Again'
+                      : `Download ${profileMeta.shortLabel} Backup (.csv)`}
+                  </span>
+                </button>
+
+                {backupDownloaded && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ea-ok)]">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Backup saved</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="px-3.5 py-2 text-xs font-medium text-[var(--ea-text-secondary)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:text-[var(--ea-text)] rounded-lg transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+
+              {!backupDownloaded && (
+                <button
+                  type="button"
+                  onClick={() => handleApplyImport(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:opacity-90 rounded-lg transition-colors cursor-pointer"
+                >
+                  Apply Without Backup
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleApplyImport(!backupDownloaded)}
+                className="px-4 py-2 text-xs font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors cursor-pointer"
+              >
+                {backupDownloaded ? 'Apply Import' : 'Backup & Apply Import'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

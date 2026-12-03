@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Play, Search, X } from 'lucide-react';
+import { ArrowRight, Play } from 'lucide-react';
 import type { DrillId, LabStorage } from '../types/ergo';
 import {
   DRILL_CATALOG,
@@ -13,6 +13,7 @@ import {
   selectSmartDailyCircuitDrills,
 } from '../utils/storage';
 import { DrillIcon } from './DrillIcon';
+import { DrillSearchDropdown } from './DrillSearchDropdown';
 import { RadarAxisSelector, RadarChart } from './RadarChart';
 
 interface DailyOverviewViewProps {
@@ -221,29 +222,14 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
             </p>
           </div>
 
-          <div className="relative w-full sm:w-72 shrink-0">
-            <Search
-              className="w-3.5 h-3.5 text-[var(--ea-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
+          <div className="w-full sm:w-80 shrink-0">
+            <DrillSearchDropdown
+              supportedDrills={supportedDrills}
+              placeholder="Search drills or focus (precision, speed...)"
+              ariaLabel="Search curriculum drills by name or primary training focus"
+              onSelectDrill={onOpenFreeplayDrill}
+              onQueryChange={setDrillFilter}
             />
-            <input
-              type="text"
-              value={drillFilter}
-              onChange={(e) => setDrillFilter(e.target.value)}
-              placeholder="Filter drills (name, precision, speed...)"
-              aria-label="Filter curriculum drills by name or primary training focus"
-              className="w-full h-9 pl-8 pr-8 text-xs rounded-lg bg-[var(--ea-surface)] border border-[var(--ea-border)] text-[var(--ea-text)] placeholder:text-[var(--ea-text-muted)] focus:outline-none focus:border-[var(--ea-accent)]"
-            />
-            {drillFilter && (
-              <button
-                type="button"
-                onClick={() => setDrillFilter('')}
-                aria-label="Clear drill filter"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--ea-text-muted)] hover:text-[var(--ea-text)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
         </div>
 
