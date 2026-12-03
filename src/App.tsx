@@ -429,8 +429,6 @@ export default function App() {
       <TopBar
         activeView={activeView}
         onNavigate={handleNavigate}
-        onStartDailyCircuit={handleStartDailyCircuit}
-        circuitActive={circuitModeActive && !circuitFinished}
         hideMobileTabBar={showWorkspace && isRunLocked}
       />
 

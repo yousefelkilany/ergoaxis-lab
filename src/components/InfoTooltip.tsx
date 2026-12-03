@@ -1,4 +1,12 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 
 interface InfoTooltipProps {
@@ -13,6 +21,11 @@ interface InfoTooltipProps {
   className?: string;
 }
 
+interface TooltipCoords {
+  top: number;
+  left: number;
+}
+
 export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   label,
   title,
@@ -25,31 +38,94 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<TooltipCoords | null>(null);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
+  );
   const tooltipId = useId();
   const wrapperRef = useRef<HTMLSpanElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const desktop = window.innerWidth >= 640;
+    setIsDesktop(desktop);
+    if (!desktop) {
+      setCoords(null);
+      return;
+    }
+
+    const trigger = wrapperRef.current;
+    const tip = tooltipRef.current;
+    if (!trigger || !tip) return;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = trigger.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const margin = 12;
+    const gap = 8;
+
+    let left =
+      align === 'right'
+        ? rect.right - tipRect.width
+        : align === 'center'
+        ? rect.left + rect.width / 2 - tipRect.width / 2
+        : rect.left;
+    left = Math.max(margin, Math.min(left, vw - tipRect.width - margin));
+
+    let top =
+      placement === 'top'
+        ? rect.top - tipRect.height - gap
+        : rect.bottom + gap;
+
+    if (
+      placement === 'top' &&
+      top < margin &&
+      rect.bottom + gap + tipRect.height <= vh - margin
+    ) {
+      top = rect.bottom + gap;
+    } else if (
+      placement === 'bottom' &&
+      top + tipRect.height > vh - margin &&
+      rect.top - gap - tipRect.height >= margin
+    ) {
+      top = rect.top - tipRect.height - gap;
+    }
+    top = Math.max(margin, Math.min(top, vh - tipRect.height - margin));
+
+    setCoords({ top, left });
+  }, [align, placement]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setCoords(null);
+      return;
+    }
+    updatePosition();
+  }, [open, updatePosition, title, description, detail]);
 
   useEffect(() => {
     if (!open) return;
+
     const handleOutside = (e: PointerEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
+    const handleReposition = () => updatePosition();
+
     document.addEventListener('pointerdown', handleOutside);
-    return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [open]);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open, updatePosition]);
 
-  const smAlignClass =
-    align === 'right'
-      ? 'sm:left-auto sm:right-0 sm:translate-x-0'
-      : align === 'center'
-      ? 'sm:left-1/2 sm:right-auto sm:-translate-x-1/2'
-      : 'sm:left-0 sm:right-auto sm:translate-x-0';
-
-  const smPlacementClass =
-    placement === 'top'
-      ? 'sm:bottom-full sm:top-auto sm:mb-2 sm:mt-0'
-      : 'sm:top-full sm:bottom-auto sm:mt-2 sm:mb-0';
+  const portalTarget = typeof document !== 'undefined' ? document.body : null;
 
   return (
     <span
@@ -81,27 +157,42 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
         )}
       </button>
 
-      {open && (
-        <div
-          id={tooltipId}
-          role="tooltip"
-          className={`fixed inset-x-4 bottom-16 mx-auto max-w-sm z-50 sm:mx-0 sm:max-w-none sm:inset-x-auto sm:absolute ${smPlacementClass} ${smAlignClass} ${widthClass} pointer-events-none bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-lg p-3 shadow-xl text-left space-y-1`}
-        >
-          {(title || label) && (
-            <p className="text-[11px] font-semibold text-[var(--ea-text)]">
-              {title ?? label}
+      {open &&
+        portalTarget &&
+        createPortal(
+          <div
+            ref={tooltipRef}
+            id={tooltipId}
+            role="tooltip"
+            style={
+              isDesktop
+                ? coords
+                  ? { top: coords.top, left: coords.left, visibility: 'visible' }
+                  : { top: 0, left: 0, visibility: 'hidden' }
+                : undefined
+            }
+            className={`fixed z-50 pointer-events-none bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-lg p-3 shadow-xl text-left space-y-1 ${
+              isDesktop
+                ? `${widthClass} max-w-[calc(100vw-24px)]`
+                : 'inset-x-4 bottom-16 mx-auto max-w-sm'
+            }`}
+          >
+            {(title || label) && (
+              <p className="text-[11px] font-semibold text-[var(--ea-text)]">
+                {title ?? label}
+              </p>
+            )}
+            <p className="text-[11px] text-[var(--ea-text-secondary)] leading-relaxed">
+              {description}
             </p>
-          )}
-          <p className="text-[11px] text-[var(--ea-text-secondary)] leading-relaxed">
-            {description}
-          </p>
-          {detail && (
-            <p className="text-[10px] font-mono text-[var(--ea-accent)] pt-0.5 leading-snug">
-              {detail}
-            </p>
-          )}
-        </div>
-      )}
+            {detail && (
+              <p className="text-[10px] font-mono text-[var(--ea-accent)] pt-0.5 leading-snug">
+                {detail}
+              </p>
+            )}
+          </div>,
+          portalTarget
+        )}
     </span>
   );
 };

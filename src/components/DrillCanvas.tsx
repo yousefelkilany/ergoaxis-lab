@@ -16,6 +16,7 @@ import {
   isCircleInBounds,
   PATH_TEMPLATES,
   pointInPolygon,
+  samplePolylineAt,
   type Circle2D,
   type PlayBounds,
   type Point2D,
@@ -354,6 +355,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     lastHudEmit: 0,
     cursor: { x: 430, y: 270 },
     prevCursor: { x: 430, y: 270 },
+    frameDistanceAccum: 0,
+    lastSampleTone: 'nominal' as StatusTone,
     trail: [] as TrailSample[],
     feedbacks: [] as FloatingFeedback[],
     sparkline: [] as number[],
@@ -432,6 +435,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       s.driftSamples = [];
       s.throughputBitsTotal = 0;
       s.completedThisRun = false;
+      s.frameDistanceAccum = 0;
+      s.lastSampleTone = 'nominal';
       s.trail = [];
       s.feedbacks = [];
       s.sparkline = [];
@@ -1705,10 +1710,12 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           }
         }
 
-        // Velocity calculation
-        const stepDist = distance(s.cursor, s.prevCursor);
+        // Velocity calculation using full sub-frame coalesced arc distance
+        const fallbackDist = distance(s.cursor, s.prevCursor);
+        const stepDist = Math.max(s.frameDistanceAccum, fallbackDist);
         const instSpeed = stepDist / Math.max(0.001, dt / 1000);
         s.prevCursor = { ...s.cursor };
+        s.frameDistanceAccum = 0;
         if (stepDist > 0.2) {
           s.speedSamples.push(instSpeed);
           if (s.speedSamples.length > 240) s.speedSamples.shift();
@@ -1728,13 +1735,11 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             subMetricLabel = 'Track';
             subMetricValue = `#${s.pathIndex + 1} Ready`;
           } else {
-            const idxFloat = s.pathProgress * (s.pathPoints.length - 1);
-            const idx = Math.floor(idxFloat);
-            const gatePt = s.pathPoints[clamp(idx, 0, s.pathPoints.length - 1)];
+            const gatePt = samplePolylineAt(s.pathPoints, s.pathProgress);
 
-            // Closest distance to entire path
+            // Closest distance to every segment of the path (no skipped segments)
             let minPathDist = Infinity;
-            for (let i = 0; i < s.pathPoints.length - 1; i += 2) {
+            for (let i = 0; i < s.pathPoints.length - 1; i++) {
               const d = distToSegment(s.cursor, s.pathPoints[i], s.pathPoints[i + 1]);
               if (d < minPathDist) minPathDist = d;
             }
@@ -1843,7 +1848,11 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           subMetricValue = `±${ms.tolerancePx.toFixed(1)} px`;
         }
 
-        s.trail.push({ x: s.cursor.x, y: s.cursor.y, t: now, tone: currentTone });
+        s.lastSampleTone = currentTone;
+        const lastTrail = s.trail[s.trail.length - 1];
+        if (!lastTrail || distance(lastTrail, s.cursor) >= 1.2 || now - lastTrail.t >= 28) {
+          s.trail.push({ x: s.cursor.x, y: s.cursor.y, t: now, tone: currentTone });
+        }
         s.trail = s.trail.filter((pt) => now - pt.t < 420);
         s.feedbacks = s.feedbacks.filter((fb) => now - fb.createdAt < 950);
 
@@ -2021,13 +2030,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         ctx.setLineDash([]);
       }
 
-      // Moving pacing gate (or pulsing Start Gate while waiting)
-      const idx = clamp(
-        Math.floor(s.pathProgress * (pts.length - 1)),
-        0,
-        pts.length - 1
-      );
-      const gate = waitingStart ? startPt : pts[idx];
+      // Moving pacing gate (smoothly interpolated along spline)
+      const gate = waitingStart ? startPt : samplePolylineAt(pts, s.pathProgress);
       const gateRadius = waitingStart
         ? Math.max(26, corridorHalf * 1.15)
         : corridorHalf * 0.92;
@@ -2892,92 +2896,140 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const pt = getCanvasPoint(e);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nativeEvt = e.nativeEvent;
+    const coalesced =
+      typeof nativeEvt.getCoalescedEvents === 'function'
+        ? nativeEvt.getCoalescedEvents()
+        : [];
+    const samples = coalesced.length > 0 ? coalesced : [nativeEvt];
     const s = simRef.current;
-    s.cursor = pt;
-
-    if (runStateRef.current !== 'running') return;
+    const isRunning = runStateRef.current === 'running';
     const cfg = configRef.current;
+    const now = performance.now();
 
-    if (cfg.drillId === 'stability') {
-      s.preClickSamples.push({ x: pt.x, y: pt.y, t: performance.now() });
-      s.preClickSamples = s.preClickSamples.filter(
-        (p) => performance.now() - p.t <= 160
-      );
-    }
+    for (const ev of samples) {
+      const pt: Point2D = {
+        x: ev.clientX - rect.left,
+        y: ev.clientY - rect.top,
+      };
+      const moveDelta = distance(s.cursor, pt);
+      if (isRunning) {
+        s.frameDistanceAccum += moveDelta;
+      }
+      s.cursor = pt;
 
-    if (cfg.drillId === 'drag_lasso' && s.dragLasso) {
-      const bounds = getDragLassoBounds(s.width, s.height);
-      if (s.dragLasso.kind === 'dock' && s.dragLasso.dragging) {
-        const clampedBlock = clampPointToBounds(pt, s.dragLasso.blockRadius, bounds);
-        s.dragLasso.blockPos = clampedBlock;
-        // Check obstacle collision
-        for (const obs of s.dragLasso.obstacles) {
-          if (distance(clampedBlock, obs) <= obs.r + s.dragLasso.blockRadius * 0.7) {
-            s.dragLasso.dragging = false;
-            s.dragLasso.blockPos = { ...s.dragLasso.start };
-            s.misses += 1;
-            s.streak = 0;
-            if (cfg.adaptiveMode) {
-              applyAdaptiveStep(s, -0.45, true, performance.now());
-              s.dragLasso.dockRadius = clamp(
-                (34 - s.liveTier * 1.7) / s.livePrecisionFactor,
-                12,
-                42
-              );
+      if (!isRunning) continue;
+
+      // Record high-rate sub-frame trail samples for smooth path & pursuit ribbons
+      let sampleTone: StatusTone = s.lastSampleTone;
+      if (cfg.drillId === 'path' && s.pathPoints.length > 1 && !s.pathWaitingForStart) {
+        const corridorHalf = getPathCorridorHalf(s.liveTier, s.livePrecisionFactor);
+        let minPathDist = Infinity;
+        for (let i = 0; i < s.pathPoints.length - 1; i++) {
+          const d = distToSegment(pt, s.pathPoints[i], s.pathPoints[i + 1]);
+          if (d < minPathDist) minPathDist = d;
+        }
+        sampleTone =
+          minPathDist <= corridorHalf
+            ? minPathDist > corridorHalf * 0.72
+              ? 'drifting'
+              : 'nominal'
+            : 'critical';
+      } else if (cfg.drillId === 'pursuit' && s.pursuitState) {
+        const d = distance(pt, s.pursuitState.pos);
+        sampleTone =
+          d <= s.pursuitState.zoneRadius
+            ? d > s.pursuitState.zoneRadius * 0.72
+              ? 'drifting'
+              : 'nominal'
+            : 'critical';
+      }
+
+      const lastTrail = s.trail[s.trail.length - 1];
+      if (!lastTrail || distance(lastTrail, pt) >= 1.5) {
+        s.trail.push({ x: pt.x, y: pt.y, t: now, tone: sampleTone });
+      }
+
+      if (cfg.drillId === 'stability') {
+        s.preClickSamples.push({ x: pt.x, y: pt.y, t: ev.timeStamp || now });
+        const latestTs = ev.timeStamp || now;
+        s.preClickSamples = s.preClickSamples.filter((p) => latestTs - p.t <= 160);
+      }
+
+      if (cfg.drillId === 'drag_lasso' && s.dragLasso) {
+        const bounds = getDragLassoBounds(s.width, s.height);
+        if (s.dragLasso.kind === 'dock' && s.dragLasso.dragging) {
+          const clampedBlock = clampPointToBounds(pt, s.dragLasso.blockRadius, bounds);
+          s.dragLasso.blockPos = clampedBlock;
+          // Check obstacle collision
+          for (const obs of s.dragLasso.obstacles) {
+            if (distance(clampedBlock, obs) <= obs.r + s.dragLasso.blockRadius * 0.7) {
+              s.dragLasso.dragging = false;
+              s.dragLasso.blockPos = { ...s.dragLasso.start };
+              s.misses += 1;
+              s.streak = 0;
+              if (cfg.adaptiveMode) {
+                applyAdaptiveStep(s, -0.45, true, now);
+                s.dragLasso.dockRadius = clamp(
+                  (34 - s.liveTier * 1.7) / s.livePrecisionFactor,
+                  12,
+                  42
+                );
+              }
+              s.feedbacks.push({
+                x: clampedBlock.x,
+                y: clampedBlock.y,
+                text: 'Obstacle Hit',
+                color: themeRef.current.err,
+                createdAt: now,
+              });
+              break;
             }
-            s.feedbacks.push({
-              x: clampedBlock.x,
-              y: clampedBlock.y,
-              text: 'Obstacle Hit',
-              color: themeRef.current.err,
-              createdAt: performance.now(),
-            });
-            break;
+          }
+        } else if (s.dragLasso.kind === 'lasso' && s.dragLasso.drawing) {
+          const clampedPt = clampPointToBounds(pt, 4, {
+            minX: 4,
+            maxX: Math.max(12, s.width - 4),
+            minY: 4,
+            maxY: Math.max(12, s.height - 4),
+          });
+          const pts = s.dragLasso.lassoPoints;
+          if (pts.length === 0 || distance(pts[pts.length - 1], clampedPt) >= 4) {
+            pts.push(clampedPt);
           }
         }
-      } else if (s.dragLasso.kind === 'lasso' && s.dragLasso.drawing) {
-        const clampedPt = clampPointToBounds(pt, 4, {
-          minX: 4,
-          maxX: Math.max(12, s.width - 4),
-          minY: 4,
-          maxY: Math.max(12, s.height - 4),
-        });
-        const pts = s.dragLasso.lassoPoints;
-        if (pts.length === 0 || distance(pts[pts.length - 1], clampedPt) >= 6) {
-          pts.push(clampedPt);
-        }
-      }
-    } else if (cfg.drillId === 'micro_slot' && s.microSlot && s.microSlot.dragging) {
-      const ms = s.microSlot;
-      const rawCoord = ms.axis === 'horizontal' ? pt.x : pt.y;
-      const nextOffset = clamp(rawCoord - ms.grabDelta, ms.railStart, ms.railEnd);
-      ms.handleOffset = nextOffset;
+      } else if (cfg.drillId === 'micro_slot' && s.microSlot && s.microSlot.dragging) {
+        const ms = s.microSlot;
+        const rawCoord = ms.axis === 'horizontal' ? pt.x : pt.y;
+        const nextOffset = clamp(rawCoord - ms.grabDelta, ms.railStart, ms.railEnd);
+        ms.handleOffset = nextOffset;
 
-      const hitBumper =
-        nextOffset >= ms.bumperStart - ms.chipRadius * 0.25 &&
-        nextOffset <= ms.bumperEnd + ms.chipRadius * 0.25;
-      if (hitBumper) {
-        ms.dragging = false;
-        ms.handleOffset = ms.startOffset;
-        s.misses += 1;
-        s.streak = 0;
-        if (cfg.adaptiveMode) {
-          applyAdaptiveStep(s, -0.45, true, performance.now());
-          const updated = getMicroSlotParams(
-            s.liveTier,
-            s.liveSpeedFactor,
-            s.livePrecisionFactor
-          );
-          ms.tolerancePx = updated.tolerancePx;
+        const hitBumper =
+          nextOffset >= ms.bumperStart - ms.chipRadius * 0.25 &&
+          nextOffset <= ms.bumperEnd + ms.chipRadius * 0.25;
+        if (hitBumper) {
+          ms.dragging = false;
+          ms.handleOffset = ms.startOffset;
+          s.misses += 1;
+          s.streak = 0;
+          if (cfg.adaptiveMode) {
+            applyAdaptiveStep(s, -0.45, true, now);
+            const updated = getMicroSlotParams(
+              s.liveTier,
+              s.liveSpeedFactor,
+              s.livePrecisionFactor
+            );
+            ms.tolerancePx = updated.tolerancePx;
+          }
+          s.feedbacks.push({
+            x: ms.axis === 'horizontal' ? nextOffset : ms.railCenter,
+            y: ms.axis === 'horizontal' ? ms.railCenter : nextOffset,
+            text: 'Overshoot Bumper',
+            color: themeRef.current.err,
+            createdAt: now,
+          });
         }
-        s.feedbacks.push({
-          x: ms.axis === 'horizontal' ? nextOffset : ms.railCenter,
-          y: ms.axis === 'horizontal' ? ms.railCenter : nextOffset,
-          text: 'Overshoot Bumper',
-          color: themeRef.current.err,
-          createdAt: performance.now(),
-        });
       }
     }
   };

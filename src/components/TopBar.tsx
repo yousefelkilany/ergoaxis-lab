@@ -11,8 +11,6 @@ import {
 interface TopBarProps {
   activeView: AppView;
   onNavigate: (view: AppView) => void;
-  onStartDailyCircuit: () => void;
-  circuitActive: boolean;
   hideMobileTabBar?: boolean;
 }
 
@@ -31,8 +29,6 @@ const NAV_ITEMS: {
 export const TopBar: React.FC<TopBarProps> = ({
   activeView,
   onNavigate,
-  onStartDailyCircuit,
-  circuitActive,
   hideMobileTabBar = false,
 }) => {
   const githubRepo = resolveGithubRepo();
@@ -86,8 +82,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: GitHub Repository Star Link + Primary Action */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Zone 3: GitHub Repository Star Link */}
+          <div className="flex items-center shrink-0">
             <a
               href={githubUrl}
               target="_blank"
@@ -119,24 +115,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {stars !== null ? formatStarCount(stars) : 'Star'}
               </span>
             </a>
-
-            <button
-              type="button"
-              onClick={onStartDailyCircuit}
-              className="px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ea-accent)] focus-visible:ring-offset-2"
-            >
-              {circuitActive ? (
-                <span>
-                  <span className="sm:hidden">Resume</span>
-                  <span className="hidden sm:inline">Resume Circuit</span>
-                </span>
-              ) : (
-                <span>
-                  <span className="sm:hidden">Daily Circuit</span>
-                  <span className="hidden sm:inline">Start Daily Circuit</span>
-                </span>
-              )}
-            </button>
           </div>
         </div>
       </header>

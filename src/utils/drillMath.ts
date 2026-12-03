@@ -17,13 +17,14 @@ export function lerp(a: number, b: number, t: number): number {
 
 /**
  * Evaluates a Catmull-Rom spline through normalized control points,
- * returning dense evenly-spaced canvas coordinates for smooth corridor rendering.
+ * then resamples it to uniform arc-length spacing so pacing gates move at
+ * constant physical speed across short and long segments.
  */
 export function buildSplinePath(
   controlPoints: Point2D[],
   width: number,
   height: number,
-  samplesPerSegment = 28
+  samplesPerSegment = 40
 ): Point2D[] {
   const padX = Math.max(64, width * 0.1);
   const padY = Math.max(64, height * 0.14);
@@ -37,7 +38,7 @@ export function buildSplinePath(
 
   if (scaled.length < 2) return scaled;
 
-  const result: Point2D[] = [];
+  const dense: Point2D[] = [];
   for (let i = 0; i < scaled.length - 1; i++) {
     const p0 = scaled[Math.max(0, i - 1)];
     const p1 = scaled[i];
@@ -62,11 +63,54 @@ export function buildSplinePath(
           (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
           (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
 
-      result.push({ x, y });
+      dense.push({ x, y });
     }
   }
-  result.push(scaled[scaled.length - 1]);
-  return result;
+  dense.push(scaled[scaled.length - 1]);
+
+  // Arc-length reparameterization (~140 evenly spaced vertices)
+  const cumulative: number[] = [0];
+  for (let i = 1; i < dense.length; i++) {
+    cumulative.push(cumulative[i - 1] + distance(dense[i - 1], dense[i]));
+  }
+  const totalLen = cumulative[cumulative.length - 1];
+  if (totalLen < 1) return dense;
+
+  const targetCount = Math.max(96, Math.min(180, Math.round(totalLen / 6)));
+  const uniform: Point2D[] = [];
+  let segIdx = 0;
+
+  for (let k = 0; k <= targetCount; k++) {
+    const targetDist = (k / targetCount) * totalLen;
+    while (segIdx < cumulative.length - 2 && cumulative[segIdx + 1] < targetDist) {
+      segIdx++;
+    }
+    const segStart = cumulative[segIdx];
+    const segEnd = cumulative[segIdx + 1];
+    const segSpan = segEnd - segStart;
+    const alpha = segSpan > 1e-6 ? clamp((targetDist - segStart) / segSpan, 0, 1) : 0;
+    uniform.push({
+      x: lerp(dense[segIdx].x, dense[segIdx + 1].x, alpha),
+      y: lerp(dense[segIdx].y, dense[segIdx + 1].y, alpha),
+    });
+  }
+
+  return uniform;
+}
+
+/**
+ * Smoothly interpolates a position along a polyline for progress in [0, 1].
+ */
+export function samplePolylineAt(points: Point2D[], progress: number): Point2D {
+  if (points.length === 0) return { x: 0, y: 0 };
+  if (points.length === 1) return points[0];
+  const p = clamp(progress, 0, 1) * (points.length - 1);
+  const idx = Math.min(points.length - 2, Math.floor(p));
+  const frac = p - idx;
+  return {
+    x: lerp(points[idx].x, points[idx + 1].x, frac),
+    y: lerp(points[idx].y, points[idx + 1].y, frac),
+  };
 }
 
 export const PATH_TEMPLATES: Point2D[][] = [
