@@ -402,4 +402,9 @@ export function applyThemeToDocument(tokens: ThemeTokens): void {
   root.style.setProperty('--ea-warn', tokens.warn);
   root.style.setProperty('--ea-warn-soft', tokens.warnSoft);
   root.style.setProperty('--ea-err', tokens.err);
+
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute('content', tokens.bgSurface);
+  }
 }

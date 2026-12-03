@@ -18,6 +18,7 @@ import { DailyOverviewView } from './components/DailyOverviewView';
 import { DrillCanvas } from './components/DrillCanvas';
 import { DrillIcon } from './components/DrillIcon';
 import { InfoTooltip } from './components/InfoTooltip';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProgressView } from './components/ProgressView';
 import { SessionSummaryPanel } from './components/SessionSummaryPanel';
 import { ThemeBar } from './components/ThemeBar';
@@ -631,6 +632,8 @@ export default function App() {
           />
         )}
       </main>
+
+      <OfflineIndicator />
     </div>
   );
 }

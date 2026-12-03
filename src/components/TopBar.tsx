@@ -7,6 +7,7 @@ import {
   getGithubRepoUrl,
   resolveGithubRepo,
 } from '../utils/github';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   activeView: AppView;
@@ -82,8 +83,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: GitHub Repository Star Link */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: PWA Install & GitHub Repository Star Link */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton />
             <a
               href={githubUrl}
               target="_blank"
