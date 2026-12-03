@@ -24,6 +24,7 @@ import {
   validateAndParseProfileImport,
   type ValidatedProfileImport,
 } from '../utils/storage';
+import { AccuracyTrendChart } from './AccuracyTrendChart';
 import { DrillIcon } from './DrillIcon';
 import { RadarAxisSelector, RadarChart } from './RadarChart';
 
@@ -151,21 +152,6 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
     setPendingImport(null);
     setBackupDownloaded(false);
   };
-
-  // Build recent 20 sessions accuracy trend polyline (chronological left->right)
-  const trendSessions = [...profileData.sessions].slice(0, 20).reverse();
-  const chartW = 540;
-  const chartH = 160;
-  const accLine =
-    trendSessions.length > 1
-      ? trendSessions
-          .map((s, idx) => {
-            const x = (idx / (trendSessions.length - 1)) * (chartW - 24) + 12;
-            const y = chartH - 16 - (s.accuracyPct / 100) * (chartH - 32);
-            return `${x.toFixed(1)},${y.toFixed(1)}`;
-          })
-          .join(' ')
-      : '';
 
   const masteryMap = getAxisMasteryMap(profileData.axisCalibrations);
   const activeAxes = sanitizeSelectedRadarAxes(
@@ -348,75 +334,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         </div>
 
         <div className="lg:col-span-7 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 flex flex-col justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ea-text)]">
-              Recent Session Accuracy Curve
-            </h2>
-            <p className="text-xs text-[var(--ea-text-muted)] mt-0.5">
-              Accuracy (%) across your last {trendSessions.length || 0} completed drills
-            </p>
-          </div>
-
-          {trendSessions.length < 2 ? (
-            <div className="h-44 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border-subtle)] flex items-center justify-center text-xs text-[var(--ea-text-muted)]">
-              Complete at least two drills on {profileMeta.label} to plot your accuracy curve.
-            </div>
-          ) : (
-            <div className="w-full overflow-x-auto">
-              <svg
-                viewBox={`0 0 ${chartW} ${chartH}`}
-                className="w-full h-44 overflow-visible"
-              >
-                {[25, 50, 75, 100].map((pct) => {
-                  const y = chartH - 16 - (pct / 100) * (chartH - 32);
-                  return (
-                    <g key={pct}>
-                      <line
-                        x1={12}
-                        y1={y}
-                        x2={chartW - 12}
-                        y2={y}
-                        stroke="var(--ea-border)"
-                        strokeDasharray="3 3"
-                      />
-                      <text
-                        x={0}
-                        y={y + 3}
-                        fill="var(--ea-text-muted)"
-                        className="text-[10px] font-mono"
-                      >
-                        {pct}
-                      </text>
-                    </g>
-                  );
-                })}
-                <polyline
-                  fill="none"
-                  stroke="var(--ea-accent)"
-                  strokeWidth="2.5"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  points={accLine}
-                />
-                {trendSessions.map((s, idx) => {
-                  const x =
-                    (idx / (trendSessions.length - 1)) * (chartW - 24) + 12;
-                  const y = chartH - 16 - (s.accuracyPct / 100) * (chartH - 32);
-                  return (
-                    <circle
-                      key={s.id}
-                      cx={x}
-                      cy={y}
-                      r={3.5}
-                      fill="var(--ea-accent)"
-                      stroke="var(--ea-surface)"
-                      strokeWidth="1.5"
-                    />
-                  );
-                })}
-              </svg>
-            </div>
-          )}
+          <AccuracyTrendChart
+            sessions={profileData.sessions}
+            selectedAxes={activeAxes}
+            supportedDrills={supportedDrills}
+            todaysFive={todaysFive}
+            profileLabel={profileMeta.label}
+            onChangeAxes={onChangeRadarAxes}
+          />
 
           {/* Personal Bests Summary */}
           <div className="border-t border-[var(--ea-border)] pt-4">
