@@ -8,9 +8,11 @@ import type {
 
 export const STORAGE_KEY = 'ergoaxis_lab_v1';
 
-export const MAX_TEMPO_FACTOR = 1.6;
-export const MAX_TIGHTNESS_FACTOR = 1.6;
-export const MAX_EFFECTIVE_TIER = 10 * Math.sqrt(MAX_TEMPO_FACTOR * MAX_TIGHTNESS_FACTOR); // 16.0
+export const MIN_TEMPO_FACTOR = 0.5;
+export const MAX_TEMPO_FACTOR = 2.0;
+export const MIN_TIGHTNESS_FACTOR = 0.5;
+export const MAX_TIGHTNESS_FACTOR = 2.0;
+export const MAX_EFFECTIVE_TIER = 10 * Math.sqrt(MAX_TEMPO_FACTOR * MAX_TIGHTNESS_FACTOR); // 20.0
 export const DAILY_CIRCUIT_SIZE = 5;
 export const MIN_RADAR_AXES = 3;
 
@@ -25,14 +27,27 @@ export const ALL_DRILL_ORDER: DrillId[] = [
   'scroll_thumb',
 ];
 
+export function clampTempoFactor(val: number): number {
+  const clamped = Math.max(MIN_TEMPO_FACTOR, Math.min(MAX_TEMPO_FACTOR, val));
+  return Number(clamped.toFixed(1));
+}
+
+export function clampTightnessFactor(val: number): number {
+  const clamped = Math.max(MIN_TIGHTNESS_FACTOR, Math.min(MAX_TIGHTNESS_FACTOR, val));
+  return Number(clamped.toFixed(1));
+}
+
 export function calculateEffectiveTier(
   tier: number,
   speedFactor = 1.0,
   precisionFactor = 1.0
 ): number {
   const clampedTier = Math.max(0, Math.min(10, tier));
-  const tempo = Math.max(0.6, Math.min(MAX_TEMPO_FACTOR, speedFactor));
-  const tightness = Math.max(0.7, Math.min(MAX_TIGHTNESS_FACTOR, precisionFactor));
+  const tempo = Math.max(MIN_TEMPO_FACTOR, Math.min(MAX_TEMPO_FACTOR, speedFactor));
+  const tightness = Math.max(
+    MIN_TIGHTNESS_FACTOR,
+    Math.min(MAX_TIGHTNESS_FACTOR, precisionFactor)
+  );
   return clampedTier * Math.sqrt(tempo * tightness);
 }
 
@@ -278,6 +293,19 @@ function createDefaultTierMap(): Record<DrillId, number> {
   };
 }
 
+function createDefaultFactorMap(): Record<DrillId, number> {
+  return {
+    path: 1.0,
+    pursuit: 1.0,
+    dexterity: 1.0,
+    double_tap: 1.0,
+    stability: 1.0,
+    micro_slot: 1.0,
+    drag_lasso: 1.0,
+    scroll_thumb: 1.0,
+  };
+}
+
 function createDefaultCalibrationMap(): Record<DrillId, AxisCalibration> {
   return {
     path: createEmptyCalibration(),
@@ -293,8 +321,10 @@ function createDefaultCalibrationMap(): Record<DrillId, AxisCalibration> {
 
 export function createDefaultStorage(): LabStorage {
   return {
-    version: 3,
+    version: 4,
     adaptiveTiers: createDefaultTierMap(),
+    adaptiveSpeedFactors: createDefaultFactorMap(),
+    adaptivePrecisionFactors: createDefaultFactorMap(),
     axisCalibrations: createDefaultCalibrationMap(),
     personalBests: {},
     sessions: [],
@@ -343,11 +373,29 @@ export function loadLabStorage(): LabStorage {
     const parsed = JSON.parse(raw) as Partial<LabStorage>;
     const defaults = createDefaultStorage();
     const mergedTiers = { ...defaults.adaptiveTiers, ...(parsed.adaptiveTiers ?? {}) };
+    const mergedSpeedFactors = {
+      ...defaults.adaptiveSpeedFactors,
+      ...(parsed.adaptiveSpeedFactors ?? {}),
+    };
+    const mergedPrecisionFactors = {
+      ...defaults.adaptivePrecisionFactors,
+      ...(parsed.adaptivePrecisionFactors ?? {}),
+    };
     ALL_DRILL_ORDER.forEach((id) => {
       const val = Number(mergedTiers[id]);
       mergedTiers[id] = Number.isFinite(val)
         ? Math.max(1, Math.min(10, Math.round(val)))
         : defaults.adaptiveTiers[id];
+
+      const sf = Number(mergedSpeedFactors[id]);
+      mergedSpeedFactors[id] = Number.isFinite(sf)
+        ? clampTempoFactor(sf)
+        : defaults.adaptiveSpeedFactors[id];
+
+      const pf = Number(mergedPrecisionFactors[id]);
+      mergedPrecisionFactors[id] = Number.isFinite(pf)
+        ? clampTightnessFactor(pf)
+        : defaults.adaptivePrecisionFactors[id];
     });
 
     const sessions = Array.isArray(parsed.sessions)
@@ -355,14 +403,14 @@ export function loadLabStorage(): LabStorage {
       : [];
     const personalBests = parsed.personalBests ?? {};
 
-    // Reconcile axis calibrations from qualified sessions when upgrading or missing
+    // Reconcile axis calibrations under the v4 0.5x-2.0x scale
     const derivedCalibrations = buildCalibrationsFromSessions(sessions, personalBests);
     const storedCalibrations = parsed.axisCalibrations;
     const mergedCalibrations = { ...defaults.axisCalibrations };
     ALL_DRILL_ORDER.forEach((id) => {
       const derived = derivedCalibrations[id];
       const stored = storedCalibrations?.[id];
-      if (parsed.version && parsed.version >= 2 && stored && Number.isFinite(stored.masteryPct)) {
+      if (parsed.version && parsed.version >= 4 && stored && Number.isFinite(stored.masteryPct)) {
         mergedCalibrations[id] =
           derived.masteryPct > stored.masteryPct ? derived : stored;
       } else {
@@ -371,8 +419,10 @@ export function loadLabStorage(): LabStorage {
     });
 
     return {
-      version: 3,
+      version: 4,
       adaptiveTiers: mergedTiers,
+      adaptiveSpeedFactors: mergedSpeedFactors,
+      adaptivePrecisionFactors: mergedPrecisionFactors,
       axisCalibrations: mergedCalibrations,
       personalBests,
       sessions,
@@ -425,6 +475,8 @@ export function recordSessionResult(
   };
 
   const nextTiers = { ...prev.adaptiveTiers };
+  const nextSpeedFactors = { ...prev.adaptiveSpeedFactors };
+  const nextPrecisionFactors = { ...prev.adaptivePrecisionFactors };
   if (adaptiveEnabled) {
     // Never round up to a failed starting tier; demote cleanly when tierReached < tierStart or failed
     const updatedTier =
@@ -432,20 +484,27 @@ export function recordSessionResult(
         ? Math.floor(session.tierReached)
         : Math.round(session.tierReached);
     nextTiers[session.drillId] = Math.max(1, Math.min(10, updatedTier));
+
+    if (typeof session.speedFactor === 'number') {
+      nextSpeedFactors[session.drillId] = clampTempoFactor(session.speedFactor);
+    }
+    if (typeof session.precisionFactor === 'number') {
+      nextPrecisionFactors[session.drillId] = clampTightnessFactor(session.precisionFactor);
+    }
   }
 
   const nextCalibrations = { ...prev.axisCalibrations };
   if (qualifiedPass) {
-    const tempo = session.speedFactor ?? 1.0;
-    const tightness = session.precisionFactor ?? 1.0;
+    const tempo = clampTempoFactor(session.speedFactor ?? 1.0);
+    const tightness = clampTightnessFactor(session.precisionFactor ?? 1.0);
     const masteryPct = calculateSkillMasteryPct(session.tierReached, tempo, tightness);
     const currentPeak = nextCalibrations[session.drillId]?.masteryPct ?? 0;
     if (masteryPct > currentPeak) {
       nextCalibrations[session.drillId] = {
         masteryPct,
         tier: Number(session.tierReached.toFixed(1)),
-        speedFactor: Number(tempo.toFixed(1)),
-        precisionFactor: Number(tightness.toFixed(1)),
+        speedFactor: tempo,
+        precisionFactor: tightness,
       };
     }
   }
@@ -468,8 +527,10 @@ export function recordSessionResult(
 
   const nextStorage: LabStorage = {
     ...prev,
-    version: 3,
+    version: 4,
     adaptiveTiers: nextTiers,
+    adaptiveSpeedFactors: nextSpeedFactors,
+    adaptivePrecisionFactors: nextPrecisionFactors,
     axisCalibrations: nextCalibrations,
     personalBests: isNewBest
       ? { ...prev.personalBests, [session.drillId]: savedSession }

@@ -28,10 +28,20 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
 }) => {
   const meta = DRILL_CATALOG[record.drillId];
   const passed = isSessionQualifiedPass(record);
-  const tempo = record.speedFactor ?? 1;
-  const tightness = record.precisionFactor ?? 1;
+  const tempoStart = record.speedFactorStart ?? record.speedFactor ?? 1;
+  const tempoReached = record.speedFactor ?? 1;
+  const tightStart = record.precisionFactorStart ?? record.precisionFactor ?? 1;
+  const tightReached = record.precisionFactor ?? 1;
+  const tempoDisplay =
+    Math.abs(tempoReached - tempoStart) >= 0.05
+      ? `${tempoStart.toFixed(1)}x→${tempoReached.toFixed(1)}x`
+      : `${tempoReached.toFixed(1)}x`;
+  const tightDisplay =
+    Math.abs(tightReached - tightStart) >= 0.05
+      ? `${tightStart.toFixed(1)}x→${tightReached.toFixed(1)}x`
+      : `${tightReached.toFixed(1)}x`;
   const masteryPct = passed
-    ? calculateSkillMasteryPct(record.tierReached, tempo, tightness)
+    ? calculateSkillMasteryPct(record.tierReached, tempoReached, tightReached)
     : 0;
 
   return (
@@ -52,7 +62,9 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
           </div>
         ) : !passed ? (
           <div className="text-xs font-mono font-medium text-[var(--ea-warn)]">
-            Tier T{record.tierStart} Not Cleared · Adjusted to T{record.tierReached.toFixed(1)}
+            {record.tierStart >= 10 && (tempoStart > 1 || tightStart > 1)
+              ? `T10 Overdrive Not Cleared · Adjusted to ${tempoReached.toFixed(1)}x / ${tightReached.toFixed(1)}x`
+              : `Tier T${record.tierStart} Not Cleared · Adjusted to T${record.tierReached.toFixed(1)}`}
           </div>
         ) : null}
       </div>
@@ -102,7 +114,7 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
             Speed {record.avgSpeedPxPerSec} px/s · Throughput {record.throughputBitsPerSec.toFixed(2)} bits/s · Hits {record.hits} / Miss {record.misses}
           </div>
           <div className="text-[var(--ea-text-muted)]">
-            Settings: Start T{record.tierStart} · Tempo {tempo.toFixed(1)}x · Tightness {tightness.toFixed(1)}x · Profile Mastery {masteryPct.toFixed(1)}%
+            Settings: Start T{record.tierStart} · Tempo {tempoDisplay} · Tightness {tightDisplay} · Profile Mastery {masteryPct.toFixed(1)}%
           </div>
         </div>
         <div className="flex items-center gap-2.5">

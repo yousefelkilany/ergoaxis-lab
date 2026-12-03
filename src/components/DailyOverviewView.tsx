@@ -104,7 +104,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
               {shapeLabel} Calibration Profile ({selectedMeanMastery.toFixed(0)}% Mean Mastery)
             </p>
             <p className="text-[11px] text-[var(--ea-text-muted)] mt-0.5">
-              Weighted by Tier (1–10) × Tempo × Tightness · T10 @ 1.0x/1.0x = 63%
+              Weighted by Tier (1–10) × Tempo × Tightness (0.5x–2.0x) · T10 @ 1.0x/1.0x = 50%
             </p>
           </div>
           <div className="w-full pt-2 border-t border-[var(--ea-border-subtle)]">
@@ -209,7 +209,15 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
                       0{index + 1}. {meta.biomechanicalFocus}
                     </span>
                     <span className="font-mono tabular-nums text-[var(--ea-text-secondary)] shrink-0">
-                      T{tier} · {masteryMap[id].toFixed(0)}%
+                      T{tier}
+                      {tier >= 10 &&
+                      ((storage.adaptiveSpeedFactors?.[id] ?? 1) > 1 ||
+                        (storage.adaptivePrecisionFactors?.[id] ?? 1) > 1)
+                        ? ` (${(storage.adaptiveSpeedFactors[id] ?? 1).toFixed(1)}/${(
+                            storage.adaptivePrecisionFactors[id] ?? 1
+                          ).toFixed(1)})`
+                        : ''}{' '}
+                      · {masteryMap[id].toFixed(0)}%
                     </span>
                   </div>
                   <h3 className="text-base font-semibold text-[var(--ea-text)]">

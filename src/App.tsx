@@ -48,6 +48,8 @@ const INITIAL_METRICS: LiveMetrics = {
   currentStreak: 0,
   bestStreak: 0,
   liveTier: 2,
+  liveSpeedFactor: 1.0,
+  livePrecisionFactor: 1.0,
   statusTone: 'nominal',
   statusLabel: 'Ready',
   timeRemainingSec: 35,
@@ -115,8 +117,8 @@ export default function App() {
     adaptiveMode: true,
     tier: storage.adaptiveTiers.path,
     durationSec: DRILL_CATALOG.path.defaultDurationSec,
-    speedFactor: 1.0,
-    precisionFactor: 1.0,
+    speedFactor: storage.adaptiveSpeedFactors.path ?? 1.0,
+    precisionFactor: storage.adaptivePrecisionFactors.path ?? 1.0,
   }));
 
   const [runState, setRunState] = useState<DrillRunState>('idle');
@@ -177,8 +179,8 @@ export default function App() {
       adaptiveMode: true,
       tier: storage.adaptiveTiers[firstDrill],
       durationSec: freshStages[0].durationSec,
-      speedFactor: 1.0,
-      precisionFactor: 1.0,
+      speedFactor: storage.adaptiveSpeedFactors[firstDrill] ?? 1.0,
+      precisionFactor: storage.adaptivePrecisionFactors[firstDrill] ?? 1.0,
     });
     setLastResult(null);
     setCountdown(3);
@@ -196,8 +198,8 @@ export default function App() {
       adaptiveMode: true,
       tier: storage.adaptiveTiers[drillId],
       durationSec: DRILL_CATALOG[drillId].defaultDurationSec,
-      speedFactor: 1.0,
-      precisionFactor: 1.0,
+      speedFactor: storage.adaptiveSpeedFactors[drillId] ?? 1.0,
+      precisionFactor: storage.adaptivePrecisionFactors[drillId] ?? 1.0,
     });
   };
 
@@ -209,6 +211,8 @@ export default function App() {
       drillId,
       tier: storage.adaptiveTiers[drillId],
       durationSec: DRILL_CATALOG[drillId].defaultDurationSec,
+      speedFactor: storage.adaptiveSpeedFactors[drillId] ?? 1.0,
+      precisionFactor: storage.adaptivePrecisionFactors[drillId] ?? 1.0,
     }));
   };
 
@@ -242,6 +246,9 @@ export default function App() {
       setConfig((prev) => ({
         ...prev,
         tier: nextStorage.adaptiveTiers[record.drillId],
+        speedFactor: nextStorage.adaptiveSpeedFactors[record.drillId] ?? prev.speedFactor,
+        precisionFactor:
+          nextStorage.adaptivePrecisionFactors[record.drillId] ?? prev.precisionFactor,
       }));
     }
 
@@ -261,8 +268,8 @@ export default function App() {
       adaptiveMode: true,
       tier: storage.adaptiveTiers[nextDrill],
       durationSec: circuitStages[nextIdx].durationSec,
-      speedFactor: 1.0,
-      precisionFactor: 1.0,
+      speedFactor: storage.adaptiveSpeedFactors[nextDrill] ?? 1.0,
+      precisionFactor: storage.adaptivePrecisionFactors[nextDrill] ?? 1.0,
     });
     setLastResult(null);
     setCountdown(3);
@@ -345,7 +352,7 @@ export default function App() {
                         </p>
                         <p className="text-xs text-[var(--ea-text-secondary)]">
                           Your daily streak is now {storage.dailyStreak} day
-                          {storage.dailyStreak === 1 ? '' : 's'} and your adaptive tiers have been calibrated.
+                          {storage.dailyStreak === 1 ? '' : 's'} and your adaptive tiers, tempo, and tightness have been calibrated.
                         </p>
                       </div>
                     </div>

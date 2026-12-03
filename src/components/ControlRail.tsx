@@ -149,7 +149,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                 Adaptive Auto-Scale
               </span>
               <span className="block text-[11px] text-[var(--ea-text-muted)]">
-                Ramps speed & precision on streaks
+                Ramps tier (1–10), then Tempo &amp; Tightness to 2.0x
               </span>
             </div>
             <button
@@ -200,8 +200,8 @@ export const ControlRail: React.FC<ControlRailProps> = ({
             />
             <p className="text-[11px] text-[var(--ea-text-muted)] mt-1 leading-snug">
               {mode === 'freeplay'
-                ? 'Levels span 1–10. Tune any tier easier (<1.0x) or harder (>1.0x) with Tempo & Tightness below.'
-                : 'Runs at 1.0x standard Tempo & Tightness. Switch to Drill Studio to tune tiers easier or harder.'}
+                ? 'Levels span 1–10. Past Tier 10, Adaptive Auto-Scale boosts Tempo & Tightness automatically up to 2.0x (or tune 0.5x–2.0x below).'
+                : `Running at ${config.speedFactor.toFixed(1)}x Tempo / ${config.precisionFactor.toFixed(1)}x Tightness. Past Tier 10, streaks keep scaling both toward 2.0x.`}
             </p>
           </div>
 
@@ -270,8 +270,8 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                   <input
                     id="speed-slider"
                     type="range"
-                    min={0.6}
-                    max={1.6}
+                    min={0.5}
+                    max={2.0}
                     step={0.1}
                     disabled={isLocked}
                     value={config.speedFactor}
@@ -321,8 +321,8 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                   <input
                     id="precision-slider"
                     type="range"
-                    min={0.7}
-                    max={1.6}
+                    min={0.5}
+                    max={2.0}
                     step={0.1}
                     disabled={isLocked}
                     value={config.precisionFactor}
@@ -350,16 +350,16 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                   {activeInfo === 'tempo' ? (
                     <>
                       <strong className="text-[var(--ea-text)]">
-                        Tempo ({config.speedFactor.toFixed(1)}x):
+                        Tempo ({config.speedFactor.toFixed(1)}x · 0.5x–2.0x):
                       </strong>{' '}
-                      Controls drill pacing speed, target velocity, cadence windows, and trial timers across all 8 drills. Contributes directly toward Calibration Mastery %.
+                      Controls drill pacing speed, target velocity, cadence windows, and trial timers across all 8 drills. Automatically ramps past Tier 10 when Adaptive Auto-Scale is on.
                     </>
                   ) : (
                     <>
                       <strong className="text-[var(--ea-text)]">
-                        Tightness ({config.precisionFactor.toFixed(1)}x):
+                        Tightness ({config.precisionFactor.toFixed(1)}x · 0.5x–2.0x):
                       </strong>{' '}
-                      Controls spatial margin—narrows corridors, target rings, double-tap slip halos, slot notches, dock bays, and scroll bands. Pushing above 1.0x unlocks higher Calibration Mastery %.
+                      Controls spatial margin—narrows corridors, target rings, double-tap slip halos, slot notches, dock bays, and scroll bands. Automatically ramps past Tier 10 toward 100% Calibration Mastery.
                     </>
                   )}
                 </div>

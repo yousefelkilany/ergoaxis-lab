@@ -19,8 +19,8 @@ export interface DrillConfig {
   adaptiveMode: boolean;
   tier: number; // 1 to 10
   durationSec: number; // 20 to 90
-  speedFactor: number; // 0.6 to 1.6 multiplier (Tempo)
-  precisionFactor: number; // 0.7 to 1.6 multiplier (Tightness)
+  speedFactor: number; // 0.5 to 2.0 multiplier (Tempo)
+  precisionFactor: number; // 0.5 to 2.0 multiplier (Tightness)
 }
 
 export interface LiveMetrics {
@@ -33,6 +33,8 @@ export interface LiveMetrics {
   currentStreak: number;
   bestStreak: number;
   liveTier: number;
+  liveSpeedFactor: number;
+  livePrecisionFactor: number;
   statusTone: StatusTone;
   statusLabel: string;
   timeRemainingSec: number;
@@ -51,6 +53,8 @@ export interface SessionRecord {
   drillId: DrillId;
   tierStart: number;
   tierReached: number;
+  speedFactorStart?: number;
+  precisionFactorStart?: number;
   speedFactor?: number;
   precisionFactor?: number;
   passed?: boolean;
@@ -83,6 +87,8 @@ export interface DailyCircuitStage {
 export interface LabStorage {
   version: number;
   adaptiveTiers: Record<DrillId, number>;
+  adaptiveSpeedFactors: Record<DrillId, number>;
+  adaptivePrecisionFactors: Record<DrillId, number>;
   axisCalibrations: Record<DrillId, AxisCalibration>;
   personalBests: Partial<Record<DrillId, SessionRecord>>;
   sessions: SessionRecord[];

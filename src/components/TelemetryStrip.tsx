@@ -86,11 +86,21 @@ export const TelemetryStrip: React.FC<TelemetryStripProps> = ({ metrics }) => {
       {/* 4. Adaptive Level & Timer */}
       <div>
         <span className="block text-[11px] font-medium text-[var(--ea-text-muted)] uppercase tracking-wider">
-          Adaptive Tier & Time
+          Adaptive Tier &amp; Time
         </span>
-        <div className="flex items-baseline gap-2 mt-0.5">
+        <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
           <span className="text-2xl font-semibold font-mono tabular-nums text-[var(--ea-accent)]">
             T{metrics.liveTier.toFixed(1)}
+          </span>
+          <span
+            className={`text-xs font-mono tabular-nums font-medium ${
+              metrics.liveSpeedFactor > 1.01 || metrics.livePrecisionFactor > 1.01
+                ? 'text-[var(--ea-accent)]'
+                : 'text-[var(--ea-text-muted)]'
+            }`}
+            title="Live Tempo / Tightness"
+          >
+            {metrics.liveSpeedFactor.toFixed(1)}x/{metrics.livePrecisionFactor.toFixed(1)}x
           </span>
           <span className="text-xs font-mono tabular-nums text-[var(--ea-text-secondary)]">
             {metrics.timeRemainingSec}s left

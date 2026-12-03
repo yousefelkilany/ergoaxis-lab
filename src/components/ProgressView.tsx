@@ -122,7 +122,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               {shapeLabel} Calibration Profile
             </h2>
             <p className="text-xs text-[var(--ea-text-muted)] mt-0.5">
-              Skill mastery scaled by Tier (1–10) × Tempo × Tightness (T10 @ 1.0x/1.0x = 62.5%)
+              Skill mastery scaled by Tier (1–10) × Tempo × Tightness (0.5x–2.0x · T10 @ 1.0x/1.0x = 50%)
             </p>
           </div>
           <div className="py-2">
@@ -158,7 +158,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     <span className="text-[11px] text-[var(--ea-text-muted)] ml-1.5">
                       {cal.masteryPct > 0
                         ? `(T${cal.tier.toFixed(0)} · ${cal.speedFactor.toFixed(1)}x/${cal.precisionFactor.toFixed(1)}x)`
-                        : `(Next T${storage.adaptiveTiers[id]})`}
+                        : `(Next T${storage.adaptiveTiers[id]} · ${(storage.adaptiveSpeedFactors?.[id] ?? 1).toFixed(1)}x/${(storage.adaptivePrecisionFactors?.[id] ?? 1).toFixed(1)}x)`}
                     </span>
                   </span>
                 </div>
@@ -336,11 +336,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                         T{s.tierStart}→{s.tierReached.toFixed(1)}
                         {!passed ? ' (Miss)' : ''}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                        {(s.speedFactor ?? 1).toFixed(1)}x
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)] whitespace-nowrap">
+                        {s.speedFactorStart !== undefined &&
+                        Math.abs((s.speedFactor ?? 1) - s.speedFactorStart) >= 0.05
+                          ? `${s.speedFactorStart.toFixed(1)}→${(s.speedFactor ?? 1).toFixed(1)}x`
+                          : `${(s.speedFactor ?? 1).toFixed(1)}x`}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                        {(s.precisionFactor ?? 1).toFixed(1)}x
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)] whitespace-nowrap">
+                        {s.precisionFactorStart !== undefined &&
+                        Math.abs((s.precisionFactor ?? 1) - s.precisionFactorStart) >= 0.05
+                          ? `${s.precisionFactorStart.toFixed(1)}→${(s.precisionFactor ?? 1).toFixed(1)}x`
+                          : `${(s.precisionFactor ?? 1).toFixed(1)}x`}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text)]">
                         {s.accuracyPct.toFixed(1)}%
