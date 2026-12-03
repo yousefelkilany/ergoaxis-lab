@@ -124,6 +124,7 @@ export interface DrillMetadata {
   name: string;
   shortName: string;
   biomechanicalFocus: string;
+  focusKeywords: string[];
   summary: string;
   instruction: string;
   primaryMetricLabel: string;

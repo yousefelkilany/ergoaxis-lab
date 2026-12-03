@@ -1,5 +1,6 @@
 import React from 'react';
 import type { DrillId } from '../types/ergo';
+import { DrillIcon } from './DrillIcon';
 
 interface DrillVisualGuideProps {
   drillId: DrillId;
@@ -585,7 +586,13 @@ export const DrillVisualGuide: React.FC<DrillVisualGuideProps> = ({
     <div className={compact ? 'space-y-3 text-left' : 'space-y-4 text-left'}>
       {renderDiagram()}
       <div className="space-y-1.5">
-        <p className="text-xs font-semibold text-[var(--ea-text)]">{info.title}</p>
+        <p className="text-xs font-semibold text-[var(--ea-text)] inline-flex items-center gap-1.5">
+          <DrillIcon
+            drillId={drillId}
+            className="w-3.5 h-3.5 text-[var(--ea-accent)] shrink-0"
+          />
+          <span>{info.title}</span>
+        </p>
         <ul className="space-y-1 text-xs text-[var(--ea-text-secondary)] leading-relaxed">
           {info.steps.map((step, idx) => (
             <li key={idx} className="flex items-start gap-2">

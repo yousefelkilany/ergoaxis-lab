@@ -7,6 +7,7 @@ import {
   DRILL_CATALOG,
   isSessionQualifiedPass,
 } from '../utils/storage';
+import { DrillIcon } from './DrillIcon';
 
 interface SessionSummaryPanelProps {
   record: SessionRecord;
@@ -75,8 +76,14 @@ export const SessionSummaryPanel: React.FC<SessionSummaryPanelProps> = ({
     <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 max-w-2xl w-full mx-auto">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--ea-border)] pb-4">
         <div>
-          <span className="text-xs font-mono text-[var(--ea-text-muted)]">
-            {isDailyCircuit ? 'Stage Completed' : 'Calibration Complete'} · {meta.shortName}
+          <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--ea-text-muted)]">
+            <span>{isDailyCircuit ? 'Stage Completed' : 'Calibration Complete'}</span>
+            <span aria-hidden="true">·</span>
+            <DrillIcon
+              drillId={record.drillId}
+              className="w-3.5 h-3.5 text-[var(--ea-accent)] shrink-0"
+            />
+            <span className="text-[var(--ea-text-secondary)]">{meta.shortName}</span>
           </span>
           <h3 className="text-2xl font-bold text-[var(--ea-text)] mt-1">
             Session Readout

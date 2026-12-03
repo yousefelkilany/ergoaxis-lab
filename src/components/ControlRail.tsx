@@ -1,27 +1,19 @@
-import React, { useState } from 'react';
-import {
-  Anchor,
-  ArrowUpDown,
-  BookOpen,
-  Crosshair,
-  Info,
-  Lasso,
-  MousePointerClick,
-  Pause,
-  Play,
-  RotateCcw,
-  SlidersHorizontal,
-  Spline,
-  Target,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BookOpen, Pause, Play, RotateCcw, Search, X } from 'lucide-react';
 import type {
   DailyCircuitStage,
   DrillConfig,
   DrillId,
   DrillRunState,
 } from '../types/ergo';
-import { ALL_DRILL_ORDER, DRILL_CATALOG } from '../utils/storage';
+import {
+  ALL_DRILL_ORDER,
+  DRILL_CATALOG,
+  matchesDrillSearch,
+} from '../utils/storage';
+import { DrillIcon } from './DrillIcon';
 import { DrillVisualGuide } from './DrillVisualGuide';
+import { InfoTooltip } from './InfoTooltip';
 
 interface ControlRailProps {
   mode: 'daily' | 'freeplay';
@@ -37,17 +29,6 @@ interface ControlRailProps {
   onResume: () => void;
   onReset: () => void;
 }
-
-const DRILL_ICONS: Record<DrillId, React.FC<{ className?: string }>> = {
-  path: Spline,
-  pursuit: Crosshair,
-  dexterity: Target,
-  double_tap: MousePointerClick,
-  stability: Anchor,
-  micro_slot: SlidersHorizontal,
-  drag_lasso: Lasso,
-  scroll_thumb: ArrowUpDown,
-};
 
 export const ControlRail: React.FC<ControlRailProps> = ({
   mode,
@@ -65,18 +46,29 @@ export const ControlRail: React.FC<ControlRailProps> = ({
 }) => {
   const meta = DRILL_CATALOG[config.drillId];
   const isLocked = runState === 'running' || runState === 'countdown';
-  const [activeInfo, setActiveInfo] = useState<'tempo' | 'tightness' | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredDrills = useMemo(
+    () => supportedDrills.filter((id) => matchesDrillSearch(id, searchQuery)),
+    [supportedDrills, searchQuery]
+  );
 
   return (
-    <aside className="w-full lg:w-[296px] shrink-0 lg:h-full bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 flex flex-col justify-between gap-3 overflow-y-auto transition-colors">
-      <div className="space-y-3.5">
-        {/* Drill Header (clean, no redundant studio label or verbose paragraph) */}
+    <aside className="w-full lg:w-[296px] shrink-0 lg:h-full bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 flex flex-col justify-between gap-2.5 overflow-y-auto transition-colors">
+      <div className="space-y-3">
+        {/* Drill Header with Dynamic Icon Beside Title */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[var(--ea-text)] leading-tight truncate">
-              {meta.shortName}
-            </h2>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <DrillIcon
+                drillId={config.drillId}
+                className="w-4 h-4 text-[var(--ea-accent)] shrink-0"
+              />
+              <h2 className="text-base font-semibold text-[var(--ea-text)] leading-tight truncate">
+                {meta.shortName}
+              </h2>
+            </div>
             <span className="block text-[11px] text-[var(--ea-text-muted)] truncate mt-0.5">
               {meta.biomechanicalFocus}
             </span>
@@ -98,14 +90,14 @@ export const ControlRail: React.FC<ControlRailProps> = ({
         </div>
 
         {showGuide && (
-          <div className="pt-2.5 border-t border-[var(--ea-border)]">
+          <div className="pt-2 border-t border-[var(--ea-border)]">
             <DrillVisualGuide drillId={config.drillId} compact />
           </div>
         )}
 
-        {/* Daily Stage Stepper OR Compact Icon Exercise Selector */}
+        {/* Daily Stage Stepper OR Searchable Compact Icon+Label Exercise Selector */}
         {mode === 'daily' && circuitStages ? (
-          <div className="border-t border-[var(--ea-border)] pt-3">
+          <div className="border-t border-[var(--ea-border)] pt-2.5">
             <div className="flex items-center justify-between text-[11px] text-[var(--ea-text-muted)] mb-2">
               <span className="font-medium text-[var(--ea-text-secondary)]">
                 Daily Circuit
@@ -129,8 +121,14 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                         : 'bg-[var(--ea-surface)] border-[var(--ea-border-subtle)] text-[var(--ea-text-muted)]'
                     }`}
                   >
-                    <span className="truncate">
-                      0{idx + 1}. {sMeta.shortName}
+                    <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                      <DrillIcon
+                        drillId={stage.drillId}
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isCurrent ? 'text-[var(--ea-accent)]' : ''
+                        }`}
+                      />
+                      <span className="truncate">{sMeta.shortName}</span>
                     </span>
                     <span className="font-mono tabular-nums shrink-0 ml-2">
                       {stage.completed && stage.result
@@ -143,60 +141,102 @@ export const ControlRail: React.FC<ControlRailProps> = ({
             </div>
           </div>
         ) : (
-          <div className="border-t border-[var(--ea-border)] pt-3">
-            <div className="flex items-center justify-between text-[11px] mb-2">
+          <div className="border-t border-[var(--ea-border)] pt-2.5">
+            <div className="flex items-center justify-between text-[11px] mb-1.5">
               <span className="font-medium text-[var(--ea-text-secondary)]">
                 Exercise Module
               </span>
-              <span className="font-mono text-[var(--ea-text-muted)]">
-                {supportedDrills.length} active
+              <span className="font-mono tabular-nums text-[var(--ea-text-muted)]">
+                {searchQuery.trim()
+                  ? `${filteredDrills.length}/${supportedDrills.length}`
+                  : meta.primaryMetricLabel}
               </span>
             </div>
-            <div
-              role="group"
-              aria-label="Exercise module selector"
-              className="grid grid-cols-4 gap-1.5"
-            >
-              {supportedDrills.map((id) => {
-                const item = DRILL_CATALOG[id];
-                const Icon = DRILL_ICONS[id];
-                const active = config.drillId === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    disabled={isLocked}
-                    title={item.name}
-                    aria-label={item.name}
-                    aria-pressed={active}
-                    onClick={() => onSelectDrill(id)}
-                    className={`h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                      active
-                        ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
-                        : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </button>
-                );
-              })}
+
+            {/* Search Input for Drill Name or Primary Focus */}
+            <div className="relative mb-2">
+              <Search
+                className="w-3.5 h-3.5 text-[var(--ea-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                disabled={isLocked}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter name or focus (speed, precision...)"
+                aria-label="Filter drills by name or primary training focus"
+                className="w-full h-7 pl-7 pr-7 text-[11px] rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] text-[var(--ea-text)] placeholder:text-[var(--ea-text-muted)] focus:outline-none focus:border-[var(--ea-accent)] disabled:opacity-60"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear drill search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--ea-text-muted)] hover:text-[var(--ea-text)] cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
-            <div className="mt-2 flex items-center justify-between text-xs">
-              <span className="font-medium text-[var(--ea-text)] truncate">
-                {meta.name}
-              </span>
-              <span className="text-[11px] text-[var(--ea-text-muted)] shrink-0 ml-2">
-                {meta.primaryMetricLabel}
-              </span>
-            </div>
+
+            {filteredDrills.length === 0 ? (
+              <div className="py-3 px-2.5 rounded-lg border border-[var(--ea-border-subtle)] bg-[var(--ea-surface-alt)] flex items-center justify-between gap-2 text-[11px] text-[var(--ea-text-muted)]">
+                <span className="truncate">No matching drills</span>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-[var(--ea-accent)] font-medium hover:underline shrink-0 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            ) : (
+              <div
+                role="group"
+                aria-label="Exercise module selector"
+                className="grid grid-cols-2 gap-1"
+              >
+                {filteredDrills.map((id) => {
+                  const item = DRILL_CATALOG[id];
+                  const active = config.drillId === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={isLocked}
+                      title={`${item.name} — ${item.biomechanicalFocus}`}
+                      aria-label={item.name}
+                      aria-pressed={active}
+                      onClick={() => onSelectDrill(id)}
+                      className={`h-7 px-2 rounded-lg border flex items-center gap-1.5 text-[11px] font-medium transition-colors min-w-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                        active
+                          ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
+                          : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
+                      }`}
+                    >
+                      <DrillIcon drillId={id} className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{item.shortName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {/* Compact Calibration Parameters */}
-        <div className="border-t border-[var(--ea-border)] pt-3 space-y-2.5">
+        <div className="border-t border-[var(--ea-border)] pt-2.5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--ea-text)]">
-              Adaptive Auto-Scale
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ea-text)]">
+              <span>Adaptive Auto-Scale</span>
+              <InfoTooltip
+                title="Adaptive Auto-Scale"
+                description="Automatically raises or lowers Tier (1–10) per trial, then scales Tempo and Tightness past Tier 10."
+                align="left"
+                placement="top"
+                widthClass="w-56"
+              />
             </span>
             <button
               type="button"
@@ -274,94 +314,70 @@ export const ControlRail: React.FC<ControlRailProps> = ({
           </div>
 
           {mode === 'freeplay' ? (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="inline-flex items-center gap-1 text-[var(--ea-text-secondary)]">
-                      <label htmlFor="speed-slider">Tempo</label>
-                      <button
-                        type="button"
-                        aria-label="What does Tempo do?"
-                        onClick={() =>
-                          setActiveInfo((prev) => (prev === 'tempo' ? null : 'tempo'))
-                        }
-                        className={`p-0.5 rounded transition-colors cursor-pointer ${
-                          activeInfo === 'tempo'
-                            ? 'text-[var(--ea-accent)] bg-[var(--ea-accent-soft)]'
-                            : 'text-[var(--ea-text-muted)] hover:text-[var(--ea-text)]'
-                        }`}
-                      >
-                        <Info className="w-3 h-3" />
-                      </button>
-                    </span>
-                    <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
-                      {config.speedFactor.toFixed(1)}x
-                    </span>
-                  </div>
-                  <input
-                    id="speed-slider"
-                    type="range"
-                    min={0.5}
-                    max={2.0}
-                    step={0.1}
-                    disabled={isLocked}
-                    value={config.speedFactor}
-                    onChange={(e) =>
-                      onUpdateConfig({ speedFactor: Number(e.target.value) })
-                    }
-                    className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
-                  />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="flex items-center justify-between text-[11px] mb-1">
+                  <span className="inline-flex items-center gap-1 text-[var(--ea-text-secondary)]">
+                    <label htmlFor="speed-slider">Tempo</label>
+                    <InfoTooltip
+                      title={`Tempo (${config.speedFactor.toFixed(1)}x)`}
+                      description="Scales pacing speed, moving target velocity, and reaction timer windows from 0.5x to 2.0x."
+                      detail="Auto-scales past Tier 10"
+                      align="left"
+                      placement="top"
+                      widthClass="w-52"
+                    />
+                  </span>
+                  <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
+                    {config.speedFactor.toFixed(1)}x
+                  </span>
                 </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="inline-flex items-center gap-1 text-[var(--ea-text-secondary)]">
-                      <label htmlFor="precision-slider">Tightness</label>
-                      <button
-                        type="button"
-                        aria-label="What does Tightness do?"
-                        onClick={() =>
-                          setActiveInfo((prev) =>
-                            prev === 'tightness' ? null : 'tightness'
-                          )
-                        }
-                        className={`p-0.5 rounded transition-colors cursor-pointer ${
-                          activeInfo === 'tightness'
-                            ? 'text-[var(--ea-accent)] bg-[var(--ea-accent-soft)]'
-                            : 'text-[var(--ea-text-muted)] hover:text-[var(--ea-text)]'
-                        }`}
-                      >
-                        <Info className="w-3 h-3" />
-                      </button>
-                    </span>
-                    <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
-                      {config.precisionFactor.toFixed(1)}x
-                    </span>
-                  </div>
-                  <input
-                    id="precision-slider"
-                    type="range"
-                    min={0.5}
-                    max={2.0}
-                    step={0.1}
-                    disabled={isLocked}
-                    value={config.precisionFactor}
-                    onChange={(e) =>
-                      onUpdateConfig({ precisionFactor: Number(e.target.value) })
-                    }
-                    className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
-                  />
-                </div>
+                <input
+                  id="speed-slider"
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.1}
+                  disabled={isLocked}
+                  value={config.speedFactor}
+                  onChange={(e) =>
+                    onUpdateConfig({ speedFactor: Number(e.target.value) })
+                  }
+                  className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
+                />
               </div>
 
-              {activeInfo && (
-                <div className="p-2 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] text-[11px] text-[var(--ea-text-secondary)] leading-snug">
-                  {activeInfo === 'tempo'
-                    ? `Tempo (${config.speedFactor.toFixed(1)}x · 0.5–2.0x): Pacing speed, target velocity, and trial timers. Auto-scales past Tier 10.`
-                    : `Tightness (${config.precisionFactor.toFixed(1)}x · 0.5–2.0x): Spatial margin—narrows targets, corridors, and notches. Auto-scales past Tier 10.`}
+              <div>
+                <div className="flex items-center justify-between text-[11px] mb-1">
+                  <span className="inline-flex items-center gap-1 text-[var(--ea-text-secondary)]">
+                    <label htmlFor="precision-slider">Tightness</label>
+                    <InfoTooltip
+                      title={`Tightness (${config.precisionFactor.toFixed(1)}x)`}
+                      description="Narrows target radii, corridor margins, and slot alignment bands from 0.5x to 2.0x."
+                      detail="Auto-scales past Tier 10"
+                      align="right"
+                      placement="top"
+                      widthClass="w-52"
+                    />
+                  </span>
+                  <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
+                    {config.precisionFactor.toFixed(1)}x
+                  </span>
                 </div>
-              )}
+                <input
+                  id="precision-slider"
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.1}
+                  disabled={isLocked}
+                  value={config.precisionFactor}
+                  onChange={(e) =>
+                    onUpdateConfig({ precisionFactor: Number(e.target.value) })
+                  }
+                  className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
+                />
+              </div>
             </div>
           ) : (
             <div className="flex items-center justify-between text-[11px] font-mono text-[var(--ea-text-muted)] pt-0.5">
@@ -373,7 +389,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
       </div>
 
       {/* Action Footer */}
-      <div className="border-t border-[var(--ea-border)] pt-3 flex items-center gap-2">
+      <div className="border-t border-[var(--ea-border)] pt-2.5 flex items-center gap-2">
         {runState === 'idle' || runState === 'summary' ? (
           <button
             type="button"

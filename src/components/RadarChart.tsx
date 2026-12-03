@@ -7,6 +7,7 @@ import {
   MIN_RADAR_AXES,
   sanitizeSelectedRadarAxes,
 } from '../utils/storage';
+import { DrillIcon } from './DrillIcon';
 
 interface RadarChartProps {
   values: Record<DrillId, number>; // 0 to 100 calibrated mastery %
@@ -240,13 +241,14 @@ export const RadarAxisSelector: React.FC<RadarAxisSelectorProps> = ({
                   : `Toggle ${DRILL_CATALOG[id].shortName} axis`
               }
               onClick={() => handleToggle(id)}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
                   ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
                   : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-muted)] hover:text-[var(--ea-text)]'
               } ${lockedMin ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}`}
             >
-              {DRILL_CATALOG[id].shortName}
+              <DrillIcon drillId={id} className="w-3 h-3 shrink-0" />
+              <span>{DRILL_CATALOG[id].shortName}</span>
             </button>
           );
         })}

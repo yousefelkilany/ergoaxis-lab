@@ -13,6 +13,7 @@ import {
   sanitizeSelectedRadarAxes,
   selectSmartDailyCircuitDrills,
 } from '../utils/storage';
+import { DrillIcon } from './DrillIcon';
 import { RadarAxisSelector, RadarChart } from './RadarChart';
 
 interface ProgressViewProps {
@@ -161,7 +162,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                       : 'text-[var(--ea-text-muted)] opacity-55'
                   }`}
                 >
-                  <span>{DRILL_CATALOG[id].shortName}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <DrillIcon drillId={id} className="w-3.5 h-3.5 shrink-0" />
+                    <span>{DRILL_CATALOG[id].shortName}</span>
+                  </span>
                   <span className="text-right">
                     <span className="font-semibold text-[var(--ea-text)]">
                       {cal.masteryPct.toFixed(0)}%
@@ -262,8 +266,12 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     key={id}
                     className="p-3 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)]"
                   >
-                    <span className="block text-xs font-medium text-[var(--ea-text)]">
-                      {DRILL_CATALOG[id].shortName}
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ea-text)]">
+                      <DrillIcon
+                        drillId={id}
+                        className="w-3.5 h-3.5 text-[var(--ea-accent)] shrink-0"
+                      />
+                      <span>{DRILL_CATALOG[id].shortName}</span>
                     </span>
                     {best ? (
                       <div className="mt-1 font-mono tabular-nums text-xs text-[var(--ea-text-secondary)] space-y-0.5">
@@ -333,7 +341,13 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                         })}
                       </td>
                       <td className="py-3 px-4 font-medium text-[var(--ea-text)] whitespace-nowrap">
-                        {DRILL_CATALOG[s.drillId]?.shortName ?? s.drillId}
+                        <span className="inline-flex items-center gap-1.5">
+                          <DrillIcon
+                            drillId={s.drillId}
+                            className="w-3.5 h-3.5 text-[var(--ea-text-muted)] shrink-0"
+                          />
+                          <span>{DRILL_CATALOG[s.drillId]?.shortName ?? s.drillId}</span>
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-xs text-[var(--ea-text-secondary)] capitalize">
                         {s.mode}

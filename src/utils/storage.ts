@@ -252,6 +252,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Path Following & Arc Control',
     shortName: 'Path Control',
     biomechanicalFocus: 'Smooth Sweep & Arc Control',
+    focusKeywords: ['precision', 'stability', 'tracking', 'sweep', 'arc', 'corridor', 'smooth', 'forearm'],
     summary:
       'Trace smooth Bezier ribbons, S-curves, and hairpin turns inside a progressively narrowing corridor as the pacing guide accelerates.',
     instruction:
@@ -264,6 +265,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Moving Target Pursuit',
     shortName: 'Target Pursuit',
     biomechanicalFocus: 'Continuous Motion Glide',
+    focusKeywords: ['speed', 'tracking', 'precision', 'glide', 'smooth', 'continuous', 'pursuit'],
     summary:
       'Track a smoothly gliding target across curved trajectories to master low-friction continuous pointer motion without jerky micro-corrections.',
     instruction:
@@ -276,6 +278,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Speed-Precision Dexterity',
     shortName: 'Dexterity Burst',
     biomechanicalFocus: 'Fitts’s Law Micro-Aiming',
+    focusKeywords: ['speed', 'precision', 'aim', 'flick', 'fitts', 'throughput', 'burst'],
     summary:
       'Snap cleanly between shrinking targets across alternating horizontal and diagonal vectors to calibrate fast acquisition reach.',
     instruction:
@@ -288,6 +291,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Rapid Double-Tap Cadence',
     shortName: 'Double-Tap',
     biomechanicalFocus: 'Dual-Actuation Stabilization',
+    focusKeywords: ['speed', 'stability', 'precision', 'cadence', 'double', 'click', 'tap', 'burst'],
     summary:
       'Deliver crisp double-clicks inside tight targets without letting the second actuation push your pointer sideways.',
     instruction:
@@ -300,6 +304,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Click Stability (Anti-Drift)',
     shortName: 'Click Stability',
     biomechanicalFocus: 'Actuation Counter-Brace',
+    focusKeywords: ['stability', 'precision', 'anti-drift', 'click', 'brace', 'thumb', 'hold'],
     summary:
       'Measure and eliminate pointer slip caused by pressing buttons or triggers during target lock.',
     instruction:
@@ -312,6 +317,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Fine UI Slotting & Micro-Nudge',
     shortName: 'Fine Slotting',
     biomechanicalFocus: 'Stiction Breakaway & Release Lock',
+    focusKeywords: ['precision', 'stability', 'micro', 'nudge', 'slot', 'stiction', 'alignment'],
     summary:
       'Slide calibrated precision handles into tight millimeter UI notches between bumper rails without overshooting or slipping on release.',
     instruction:
@@ -324,6 +330,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Drag-and-Drop & Lasso Control',
     shortName: 'Drag & Lasso',
     biomechanicalFocus: 'Sustained Hold & Trace',
+    focusKeywords: ['stability', 'precision', 'drag', 'lasso', 'hold', 'loop', 'trace'],
     summary:
       'Alternate between docking calibrated blocks along guided lanes and looping freehand lassos around target clusters.',
     instruction:
@@ -336,6 +343,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     name: 'Scroll-Wheel & Thumb Cadence',
     shortName: 'Scroll & Thumb',
     biomechanicalFocus: 'Wheel Indexing & Side Buttons',
+    focusKeywords: ['precision', 'speed', 'scroll', 'wheel', 'thumb', 'cadence', 'index'],
     summary:
       'Align a precision vernier gauge to exact millimeter bands using controlled scroll ticks, then confirm with thumb or middle clicks.',
     instruction:
@@ -344,6 +352,24 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     defaultDurationSec: 35,
   },
 };
+
+export function matchesDrillSearch(drillId: DrillId, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const meta = DRILL_CATALOG[drillId];
+  if (!meta) return false;
+  const haystack = [
+    meta.name,
+    meta.shortName,
+    meta.biomechanicalFocus,
+    meta.primaryMetricLabel,
+    meta.summary,
+    ...meta.focusKeywords,
+  ]
+    .join(' ')
+    .toLowerCase();
+  return q.split(/\s+/).every((token) => haystack.includes(token));
+}
 
 function createEmptyCalibration(): AxisCalibration {
   return {

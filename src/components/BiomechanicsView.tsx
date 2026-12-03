@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Crosshair, RotateCcw } from 'lucide-react';
+import { Crosshair, Disc, Gamepad2, Mouse, MousePointer, RotateCcw } from 'lucide-react';
 import type { InputProfileId } from '../types/ergo';
-import { INPUT_PROFILE_CATALOG } from '../utils/storage';
+import { INPUT_PROFILE_CATALOG, INPUT_PROFILE_ORDER } from '../utils/storage';
+import { InfoTooltip } from './InfoTooltip';
 
 interface ClickSample {
   id: number;
@@ -14,15 +15,24 @@ interface ClickSample {
   button: number;
 }
 
+const PROFILE_ICONS: Record<InputProfileId, React.FC<{ className?: string }>> = {
+  vertical_mouse: Mouse,
+  standard_mouse: MousePointer,
+  gyro_controller: Gamepad2,
+  trackball_touch: Disc,
+};
+
 const PROFILE_GUIDES: Record<
   InputProfileId,
   {
     heading: string;
+    muscleSummary: string;
     points: { title: string; body: string }[];
   }
 > = {
   vertical_mouse: {
     heading: 'Why vertical mice feel awkward at first—and how to adapt quickly',
+    muscleSummary: 'Neutral forearm supination · Thumb opposition counter-brace',
     points: [
       {
         title: '01. Countering Lateral Click Drift',
@@ -40,6 +50,7 @@ const PROFILE_GUIDES: Record<
   },
   standard_mouse: {
     heading: 'Calibrating arm-wrist balance and click isolation on standard mice',
+    muscleSummary: 'Elbow sweep + wrist micro-adjust · Isolated index flexion',
     points: [
       {
         title: '01. Vertical Click Isolation',
@@ -57,6 +68,7 @@ const PROFILE_GUIDES: Record<
   },
   gyro_controller: {
     heading: 'Eliminating trigger-dip, tremor, and ratcheting drift with gyro aiming',
+    muscleSummary: 'Dual-wrist pitch/yaw control · Ring & pinky grip stabilization',
     points: [
       {
         title: '01. Trigger-Pull Anti-Dip',
@@ -74,6 +86,7 @@ const PROFILE_GUIDES: Record<
   },
   trackball_touch: {
     heading: 'Breaking static friction and isolating taps on trackballs & touchpads',
+    muscleSummary: 'Low-pressure breakaway control · Independent digit isolation',
     points: [
       {
         title: '01. Overcoming Static Friction (Stiction)',
@@ -93,10 +106,12 @@ const PROFILE_GUIDES: Record<
 
 interface BiomechanicsViewProps {
   activeProfileId?: InputProfileId;
+  onSelectProfile?: (profileId: InputProfileId) => void;
 }
 
 export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
   activeProfileId = 'vertical_mouse',
+  onSelectProfile,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const [samples, setSamples] = useState<ClickSample[]>([]);
@@ -104,7 +119,8 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
     null
   );
   const profileGuide = PROFILE_GUIDES[activeProfileId] ?? PROFILE_GUIDES.vertical_mouse;
-  const profileLabel = INPUT_PROFILE_CATALOG[activeProfileId]?.label ?? 'Pointer';
+  const profileMeta = INPUT_PROFILE_CATALOG[activeProfileId];
+  const profileLabel = profileMeta?.label ?? 'Pointer';
 
   const handlePadDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -149,7 +165,72 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
       : 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Biomechanics Settings & Concept Guide Strip */}
+      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ea-text-muted)]">
+              Biomechanics Settings
+            </span>
+            <InfoTooltip
+              label="Device-Specific Biomechanics"
+              description="Each pointing device loads different muscle groups: vertical mice shift actuation force sideways onto your thumb brace, gyro controllers dip vertically on trigger squeeze, and trackballs require low-force stiction breakaway."
+              detail={`Active load: ${profileGuide.muscleSummary}`}
+              align="left"
+              widthClass="w-72"
+            />
+            <InfoTooltip
+              label="Input Profile Optimization"
+              description="Selecting a profile isolates its adaptive Tiers, Tempo/Tightness scales, and Progress history while hiding unsupported hardware drills (such as notched Scroll & Thumb on gyro or touch devices)."
+              detail={`${profileMeta.supportedDrills.length} optimized drills active for ${profileLabel}`}
+              align="left"
+              widthClass="w-72"
+            />
+            <InfoTooltip
+              label="Muscle Engagement & Counter-Brace"
+              description="Light opposing pressure from your thumb or stabilizing fingers cancels click/trigger force before it moves the cursor—preventing wrist pronation tension and forearm over-gripping."
+              detail="Goal: <= 2.0 px drift without finger tension spikes"
+              align="center"
+              widthClass="w-72"
+            />
+          </div>
+          <p className="text-xs text-[var(--ea-text-secondary)]">
+            Active profile: <span className="font-medium text-[var(--ea-text)]">{profileLabel}</span> · {profileGuide.muscleSummary}
+          </p>
+        </div>
+
+        {onSelectProfile && (
+          <div
+            role="group"
+            aria-label="Select hardware biomechanics profile"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {INPUT_PROFILE_ORDER.map((pid) => {
+              const item = INPUT_PROFILE_CATALOG[pid];
+              const Icon = PROFILE_ICONS[pid];
+              const isActive = pid === activeProfileId;
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => onSelectProfile(pid)}
+                  aria-pressed={isActive}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
+                      : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         <div className="lg:col-span-6 space-y-5 flex flex-col justify-center">
           <div>
@@ -269,17 +350,33 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
         <div className="lg:col-span-5 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="p-4 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)]">
-              <span className="block text-[11px] font-medium text-[var(--ea-text-muted)] uppercase">
-                Mean Total Drift
-              </span>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-medium text-[var(--ea-text-muted)] uppercase">
+                  Mean Total Drift
+                </span>
+                <InfoTooltip
+                  title="Mean Total Drift"
+                  description="Total pixel travel between button press and release. Lower values show your stabilizing muscles hold the pointer still through actuation."
+                  align="left"
+                  widthClass="w-56"
+                />
+              </div>
               <span className="text-2xl font-bold font-mono tabular-nums text-[var(--ea-text)]">
                 {meanDrift.toFixed(2)} px
               </span>
             </div>
             <div className="p-4 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)]">
-              <span className="block text-[11px] font-medium text-[var(--ea-text-muted)] uppercase">
-                Avg Lateral Bias
-              </span>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-medium text-[var(--ea-text-muted)] uppercase">
+                  Avg Lateral Bias
+                </span>
+                <InfoTooltip
+                  title="Avg Lateral Bias (Δx)"
+                  description="Signed horizontal shift during clicks. Negative values point left (common when pushing side-mounted vertical buttons without enough thumb brace)."
+                  align="right"
+                  widthClass="w-56"
+                />
+              </div>
               <span className="text-2xl font-bold font-mono tabular-nums text-[var(--ea-text)]">
                 {meanLateralX >= 0 ? '+' : ''}
                 {meanLateralX.toFixed(2)} px

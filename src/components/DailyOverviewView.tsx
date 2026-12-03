@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, Play } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Play, Search, X } from 'lucide-react';
 import type { DrillId, LabStorage } from '../types/ergo';
 import {
   DRILL_CATALOG,
@@ -8,9 +8,11 @@ import {
   getPolygonShapeLabel,
   getSupportedDrillsForProfile,
   INPUT_PROFILE_CATALOG,
+  matchesDrillSearch,
   sanitizeSelectedRadarAxes,
   selectSmartDailyCircuitDrills,
 } from '../utils/storage';
+import { DrillIcon } from './DrillIcon';
 import { RadarAxisSelector, RadarChart } from './RadarChart';
 
 interface DailyOverviewViewProps {
@@ -26,9 +28,16 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
   onOpenFreeplayDrill,
   onChangeRadarAxes,
 }) => {
+  const [drillFilter, setDrillFilter] = useState('');
+
   const profileData = getActiveProfileData(storage);
   const profileMeta = INPUT_PROFILE_CATALOG[storage.activeProfileId];
   const supportedDrills = getSupportedDrillsForProfile(storage.activeProfileId);
+
+  const filteredCurriculum = useMemo(
+    () => supportedDrills.filter((id) => matchesDrillSearch(id, drillFilter)),
+    [supportedDrills, drillFilter]
+  );
 
   const todaysFive = selectSmartDailyCircuitDrills(storage);
   const todaysFiveSet = new Set(todaysFive);
@@ -81,8 +90,20 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
             Active profile focus: {profileMeta.ergonomicFocus}. Run today&apos;s adaptive {todaysFive.length}-drill mix—prioritized by your lowest-mastery skills—or practice any of the {supportedDrills.length} supported drills individually.
           </p>
 
-          <div className="pt-1 text-xs font-mono text-[var(--ea-text-muted)]">
-            Today&apos;s Queue: {todaysFive.map((id) => DRILL_CATALOG[id].shortName).join(' · ')}
+          <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-mono text-[var(--ea-text-muted)]">
+            <span>Today&apos;s Queue:</span>
+            {todaysFive.map((id) => (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1 text-[var(--ea-text-secondary)]"
+              >
+                <DrillIcon
+                  drillId={id}
+                  className="w-3.5 h-3.5 text-[var(--ea-accent)] shrink-0"
+                />
+                <span>{DRILL_CATALOG[id].shortName}</span>
+              </span>
+            ))}
           </div>
 
           <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -188,7 +209,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Supported Drill Curriculum */}
+      {/* Supported Drill Curriculum with Search Input */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -199,71 +220,113 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
               Today&apos;s Daily Circuit selects {todaysFive.length} drills prioritizing your lowest calibrated mastery; hardware-specific drills adapt to your active profile.
             </p>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {supportedDrills.map((id, index) => {
-            const meta = DRILL_CATALOG[id];
-            const best = profileData.personalBests[id];
-            const tier = profileData.adaptiveTiers[id];
-            const sf = profileData.adaptiveSpeedFactors?.[id] ?? 1;
-            const pf = profileData.adaptivePrecisionFactors?.[id] ?? 1;
-            const dailyStageIdx = todaysFive.indexOf(id);
-            const isQueuedToday = todaysFiveSet.has(id);
-
-            return (
-              <div
-                key={id}
-                className={`bg-[var(--ea-surface)] border rounded-xl p-5 flex flex-col justify-between gap-4 ${
-                  isQueuedToday
-                    ? 'border-[var(--ea-accent-border)]'
-                    : 'border-[var(--ea-border)]'
-                }`}
+          <div className="relative w-full sm:w-72 shrink-0">
+            <Search
+              className="w-3.5 h-3.5 text-[var(--ea-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={drillFilter}
+              onChange={(e) => setDrillFilter(e.target.value)}
+              placeholder="Filter drills (name, precision, speed...)"
+              aria-label="Filter curriculum drills by name or primary training focus"
+              className="w-full h-9 pl-8 pr-8 text-xs rounded-lg bg-[var(--ea-surface)] border border-[var(--ea-border)] text-[var(--ea-text)] placeholder:text-[var(--ea-text-muted)] focus:outline-none focus:border-[var(--ea-accent)]"
+            />
+            {drillFilter && (
+              <button
+                type="button"
+                onClick={() => setDrillFilter('')}
+                aria-label="Clear drill filter"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--ea-text-muted)] hover:text-[var(--ea-text)] cursor-pointer"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[var(--ea-text-muted)] mb-2">
-                    <span className="truncate">
-                      0{index + 1}. {meta.biomechanicalFocus}
-                    </span>
-                    <span className="font-mono tabular-nums text-[var(--ea-text-secondary)] shrink-0">
-                      T{tier}
-                      {tier >= 10 && (sf > 1 || pf > 1)
-                        ? ` (${sf.toFixed(1)}/${pf.toFixed(1)})`
-                        : ''}{' '}
-                      · {masteryMap[id].toFixed(0)}%
-                    </span>
-                  </div>
-                  <h3 className="text-base font-semibold text-[var(--ea-text)]">
-                    {meta.name}
-                  </h3>
-                  {isQueuedToday && (
-                    <p className="text-[11px] font-mono text-[var(--ea-accent)] mt-1">
-                      Today&apos;s Circuit · Stage 0{dailyStageIdx + 1}
-                    </p>
-                  )}
-                  <p className="text-sm text-[var(--ea-text-secondary)] mt-1.5 leading-relaxed">
-                    {meta.summary}
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-[var(--ea-border-subtle)] flex items-center justify-between gap-3">
-                  <span className="text-xs font-mono tabular-nums text-[var(--ea-text-muted)] truncate">
-                    {best
-                      ? `Best: ${best.score} pts · ${best.accuracyPct}%`
-                      : `${meta.defaultDurationSec}s adaptive set`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenFreeplayDrill(id)}
-                    className="text-xs font-semibold text-[var(--ea-accent)] hover:text-[var(--ea-accent-hover)] whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Practice Drill →
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
+
+        {filteredCurriculum.length === 0 ? (
+          <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-8 text-center space-y-2">
+            <p className="text-sm text-[var(--ea-text-secondary)]">
+              No drills match &ldquo;{drillFilter}&rdquo; in {profileMeta.label}.
+            </p>
+            <button
+              type="button"
+              onClick={() => setDrillFilter('')}
+              className="text-xs font-semibold text-[var(--ea-accent)] hover:underline cursor-pointer"
+            >
+              Show all {supportedDrills.length} drills
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {filteredCurriculum.map((id) => {
+              const meta = DRILL_CATALOG[id];
+              const best = profileData.personalBests[id];
+              const tier = profileData.adaptiveTiers[id];
+              const sf = profileData.adaptiveSpeedFactors?.[id] ?? 1;
+              const pf = profileData.adaptivePrecisionFactors?.[id] ?? 1;
+              const dailyStageIdx = todaysFive.indexOf(id);
+              const isQueuedToday = todaysFiveSet.has(id);
+
+              return (
+                <div
+                  key={id}
+                  className={`bg-[var(--ea-surface)] border rounded-xl p-5 flex flex-col justify-between gap-4 ${
+                    isQueuedToday
+                      ? 'border-[var(--ea-accent-border)]'
+                      : 'border-[var(--ea-border)]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--ea-text-muted)] mb-2">
+                      <span className="truncate">{meta.biomechanicalFocus}</span>
+                      <span className="font-mono tabular-nums text-[var(--ea-text-secondary)] shrink-0">
+                        T{tier}
+                        {tier >= 10 && (sf > 1 || pf > 1)
+                          ? ` (${sf.toFixed(1)}/${pf.toFixed(1)})`
+                          : ''}{' '}
+                        · {masteryMap[id].toFixed(0)}%
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-[var(--ea-text)] flex items-start gap-2">
+                      <DrillIcon
+                        drillId={id}
+                        className="w-4 h-4 text-[var(--ea-accent)] shrink-0 mt-1"
+                      />
+                      <span>{meta.name}</span>
+                    </h3>
+                    {isQueuedToday && (
+                      <p className="text-[11px] font-mono text-[var(--ea-accent)] mt-1">
+                        Today&apos;s Circuit · Stage 0{dailyStageIdx + 1}
+                      </p>
+                    )}
+                    <p className="text-sm text-[var(--ea-text-secondary)] mt-1.5 leading-relaxed">
+                      {meta.summary}
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-[var(--ea-border-subtle)] flex items-center justify-between gap-3">
+                    <span className="text-xs font-mono tabular-nums text-[var(--ea-text-muted)] truncate">
+                      {best
+                        ? `Best: ${best.score} pts · ${best.accuracyPct}%`
+                        : `${meta.defaultDurationSec}s adaptive set`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFreeplayDrill(id)}
+                      className="text-xs font-semibold text-[var(--ea-accent)] hover:text-[var(--ea-accent-hover)] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Practice Drill →
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

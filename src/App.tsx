@@ -4,6 +4,7 @@ import { BiomechanicsView } from './components/BiomechanicsView';
 import { ControlRail } from './components/ControlRail';
 import { DailyOverviewView } from './components/DailyOverviewView';
 import { DrillCanvas } from './components/DrillCanvas';
+import { InfoTooltip } from './components/InfoTooltip';
 import { ProgressView } from './components/ProgressView';
 import { SessionSummaryPanel } from './components/SessionSummaryPanel';
 import { ThemeBar } from './components/ThemeBar';
@@ -350,8 +351,14 @@ export default function App() {
       aria-label="Pointer input profile"
       className="inline-flex flex-wrap items-center gap-1"
     >
-      <span className="text-[11px] font-medium text-[var(--ea-text-muted)] mr-1 hidden sm:inline">
-        Input Profile
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ea-text-muted)] mr-1">
+        <span className="hidden sm:inline">Input Profile</span>
+        <InfoTooltip
+          title="Input Profile Optimization"
+          description="Each device profile isolates calibration tiers, streaks, and hardware-specific drills to match how your wrist, forearm, or thumb stabilizes clicks."
+          align="left"
+          widthClass="w-64"
+        />
       </span>
       {INPUT_PROFILE_ORDER.map((pid) => {
         const meta = INPUT_PROFILE_CATALOG[pid];
@@ -475,7 +482,10 @@ export default function App() {
         )}
 
         {activeView === 'biomechanics' && (
-          <BiomechanicsView activeProfileId={storage.activeProfileId} />
+          <BiomechanicsView
+            activeProfileId={storage.activeProfileId}
+            onSelectProfile={handleSelectProfile}
+          />
         )}
 
         {activeView === 'progress' && (

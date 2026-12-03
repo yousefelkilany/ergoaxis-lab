@@ -28,6 +28,7 @@ import {
   getMinPassHits,
 } from '../utils/storage';
 import type { ThemeTokens } from '../utils/theme';
+import { DrillIcon } from './DrillIcon';
 import { DrillVisualGuide } from './DrillVisualGuide';
 
 const MAX_TIER = 10;
@@ -3479,8 +3480,12 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
               <p className="text-[11px] font-mono text-[var(--ea-text-muted)] uppercase tracking-wider mb-0.5">
                 {mode === 'daily' ? 'Daily Circuit' : 'Calibration Drill'}
               </p>
-              <h3 className="text-lg font-semibold text-[var(--ea-text)]">
-                {DRILL_CATALOG[config.drillId].name}
+              <h3 className="text-lg font-semibold text-[var(--ea-text)] inline-flex items-center justify-center gap-2">
+                <DrillIcon
+                  drillId={config.drillId}
+                  className="w-4 h-4 text-[var(--ea-accent)] shrink-0"
+                />
+                <span>{DRILL_CATALOG[config.drillId].name}</span>
               </h3>
             </div>
 
