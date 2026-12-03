@@ -56,11 +56,13 @@
     font-family: var(--font-sans);
     background-color: var(--ea-bg);
     color: var(--ea-text);
+    overflow-x: clip;
   }
 
   body {
     background-color: var(--ea-bg);
     color: var(--ea-text);
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
@@ -70,6 +72,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

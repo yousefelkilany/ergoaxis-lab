@@ -77,7 +77,7 @@ export const ThemeBar: React.FC<ThemeBarProps> = ({
     : `${mode === 'system' ? 'System · ' : ''}${activePaletteMeta?.label ?? 'Dark'}`;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex items-center justify-between gap-2 min-w-0">
       <div className="min-w-0 flex-1">{leftContent}</div>
       <div ref={containerRef} className="relative shrink-0">
         <button
@@ -85,15 +85,16 @@ export const ThemeBar: React.FC<ThemeBarProps> = ({
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ea-accent)] ${
+          aria-label={`Theme configuration: ${currentSummary}`}
+          className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ea-accent)] ${
             open
               ? 'bg-[var(--ea-accent-soft)] text-[var(--ea-text)] border-[var(--ea-accent)]'
               : 'bg-[var(--ea-surface)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-          <span>Theme Config</span>
-          <span className="text-[var(--ea-text-muted)]" aria-hidden="true">
+          <span className="hidden sm:inline">Theme</span>
+          <span className="hidden sm:inline text-[var(--ea-text-muted)]" aria-hidden="true">
             ·
           </span>
           <span className="inline-flex items-center -space-x-1" aria-hidden="true">
@@ -105,14 +106,14 @@ export const ThemeBar: React.FC<ThemeBarProps> = ({
               />
             ))}
           </span>
-          <span className="text-[var(--ea-text)]">{currentSummary}</span>
+          <span className="hidden md:inline text-[var(--ea-text)]">{currentSummary}</span>
         </button>
 
         {open && (
           <div
             role="dialog"
             aria-label="Theme configuration"
-            className="absolute right-0 top-full mt-2 z-40 w-[340px] sm:w-[360px] max-w-[calc(100vw-3rem)] bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 shadow-xl space-y-4"
+            className="absolute right-0 top-full mt-2 z-50 w-[300px] sm:w-[360px] max-w-[calc(100vw-1.5rem)] bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 shadow-xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div>

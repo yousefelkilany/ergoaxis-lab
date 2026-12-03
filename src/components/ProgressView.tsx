@@ -188,7 +188,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <input
             ref={fileInputRef}
             type="file"
@@ -201,7 +201,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Import Stats</span>
@@ -211,7 +211,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             type="button"
             disabled={profileData.sessions.length === 0}
             onClick={() => handleDownloadCsv('')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
@@ -222,7 +222,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             disabled={zipExporting}
             onClick={handleDownloadAllProfilesZip}
             title="Download a .zip archive containing separate CSV files for all 4 input profiles"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
           >
             <Archive className="w-3.5 h-3.5" />
             <span>{zipExporting ? 'Zipping...' : 'Export All Profiles (.zip)'}</span>
@@ -232,27 +232,27 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-err)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ea-err)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Reset {profileMeta.shortLabel} Data</span>
             </button>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   onResetProfileData();
                   setConfirmReset(false);
                 }}
-                className="px-3 py-2 text-xs font-semibold text-white bg-[var(--ea-err)] hover:opacity-90 rounded-lg cursor-pointer"
+                className="flex-1 sm:flex-none px-3 py-2 text-xs font-semibold text-white bg-[var(--ea-err)] hover:opacity-90 rounded-lg cursor-pointer"
               >
                 Confirm Reset
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="px-3 py-2 text-xs font-medium text-[var(--ea-text-secondary)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:opacity-90 rounded-lg cursor-pointer"
+                className="flex-1 sm:flex-none px-3 py-2 text-xs font-medium text-[var(--ea-text-secondary)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:opacity-90 rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
@@ -290,8 +290,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       )}
 
       {/* Radar + Accuracy Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 flex flex-col items-center justify-between gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+        <div className="lg:col-span-5 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 flex flex-col items-center justify-between gap-4">
           <div className="w-full">
             <h2 className="text-base font-semibold text-[var(--ea-text)]">
               {shapeLabel} Calibration Profile
@@ -347,7 +347,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-7 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-7 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-[var(--ea-text)]">
               Recent Session Accuracy Curve
@@ -571,7 +571,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             aria-modal="true"
             aria-labelledby="import-backup-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

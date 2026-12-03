@@ -165,11 +165,11 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
       : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Biomechanics Settings & Concept Guide Strip */}
-      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3.5 sm:gap-4">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ea-text-muted)]">
               Biomechanics Settings
             </span>
@@ -178,21 +178,21 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
               description="Each pointing device loads different muscle groups: vertical mice shift actuation force sideways onto your thumb brace, gyro controllers dip vertically on trigger squeeze, and trackballs require low-force stiction breakaway."
               detail={`Active load: ${profileGuide.muscleSummary}`}
               align="left"
-              widthClass="w-72"
+              widthClass="sm:w-72"
             />
             <InfoTooltip
               label="Input Profile Optimization"
               description="Selecting a profile isolates its adaptive Tiers, Tempo/Tightness scales, and Progress history while hiding unsupported hardware drills (such as notched Scroll & Thumb on gyro or touch devices)."
               detail={`${profileMeta.supportedDrills.length} optimized drills active for ${profileLabel}`}
               align="left"
-              widthClass="w-72"
+              widthClass="sm:w-72"
             />
             <InfoTooltip
               label="Muscle Engagement & Counter-Brace"
               description="Light opposing pressure from your thumb or stabilizing fingers cancels click/trigger force before it moves the cursor—preventing wrist pronation tension and forearm over-gripping."
               detail="Goal: <= 2.0 px drift without finger tension spikes"
               align="center"
-              widthClass="w-72"
+              widthClass="sm:w-72"
             />
           </div>
           <p className="text-xs text-[var(--ea-text-secondary)]">
@@ -231,13 +231,13 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
         )}
       </section>
 
-      <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-6 space-y-5 flex flex-col justify-center">
+      <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-stretch">
+        <div className="lg:col-span-6 space-y-4 sm:space-y-5 flex flex-col justify-center">
           <div>
             <span className="text-xs font-mono text-[var(--ea-text-muted)]">
               {profileLabel} · Ergonomic Mechanics &amp; Calibration
             </span>
-            <h1 className="text-2xl lg:text-3xl font-bold text-[var(--ea-text)] mt-1 text-balance">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-[var(--ea-text)] mt-1 text-balance">
               {profileGuide.heading}
             </h1>
           </div>
@@ -254,7 +254,7 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-6 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-alt)] overflow-hidden flex items-center justify-center min-h-[280px]">
+        <div className="lg:col-span-6 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-alt)] overflow-hidden flex items-center justify-center min-h-[200px] sm:min-h-[280px]">
           {!imgFailed ? (
             <img
               src={`${import.meta.env.BASE_URL}src/assets/images/vertical_mouse_ergonomics_1796232959543.jpg`}
@@ -278,11 +278,11 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
       </div>
 
       {/* Live Click-Vector Diagnostic Sandbox */}
-      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         <div className="lg:col-span-7 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold text-[var(--ea-text)]">
+              <h2 className="text-base sm:text-lg font-semibold text-[var(--ea-text)]">
                 Live Click-Drift Diagnostic Pad
               </h2>
               <p className="text-xs text-[var(--ea-text-secondary)] mt-0.5">
@@ -292,7 +292,7 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
             <button
               type="button"
               onClick={() => setSamples([])}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:opacity-90 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:opacity-90 rounded-lg transition-colors shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Clear</span>
@@ -303,7 +303,7 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
             onPointerDown={handlePadDown}
             onPointerUp={handlePadUp}
             onContextMenu={(e) => e.preventDefault()}
-            className="relative h-72 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-alt)] cursor-crosshair select-none overflow-hidden"
+            className="relative h-56 sm:h-72 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-alt)] cursor-crosshair select-none overflow-hidden touch-none"
             style={{
               backgroundImage:
                 'linear-gradient(to right, var(--ea-border) 1px, transparent 1px), linear-gradient(to bottom, var(--ea-border) 1px, transparent 1px)',

@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Disc, Gamepad2, Mouse, MousePointer } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Disc,
+  Gamepad2,
+  Mouse,
+  MousePointer,
+  Pause,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { BiomechanicsView } from './components/BiomechanicsView';
 import { ControlRail } from './components/ControlRail';
 import { DailyOverviewView } from './components/DailyOverviewView';
 import { DrillCanvas } from './components/DrillCanvas';
+import { DrillIcon } from './components/DrillIcon';
 import { InfoTooltip } from './components/InfoTooltip';
 import { ProgressView } from './components/ProgressView';
 import { SessionSummaryPanel } from './components/SessionSummaryPanel';
@@ -122,10 +135,18 @@ export default function App() {
 
   const [runState, setRunState] = useState<DrillRunState>('idle');
   const [countdown, setCountdown] = useState(3);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [lastResult, setLastResult] = useState<{
     record: SessionRecord;
     isNewBest: boolean;
   } | null>(null);
+
+  // Auto-collapse the mobile/tablet settings drawer when a drill starts running
+  useEffect(() => {
+    if (runState === 'running' || runState === 'countdown') {
+      setMobileControlsOpen(false);
+    }
+  }, [runState]);
 
   // Countdown tick effect
   useEffect(() => {
@@ -367,15 +388,15 @@ export default function App() {
     <div
       role="group"
       aria-label="Pointer input profile"
-      className="inline-flex flex-wrap items-center gap-1"
+      className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5"
     >
-      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ea-text-muted)] mr-1">
-        <span className="hidden sm:inline">Input Profile</span>
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ea-text-muted)] mr-1 shrink-0">
+        <span className="hidden md:inline">Input Profile</span>
         <InfoTooltip
           title="Input Profile Optimization"
           description="Each device profile isolates calibration tiers, streaks, and hardware-specific drills to match how your wrist, forearm, or thumb stabilizes clicks."
           align="left"
-          widthClass="w-64"
+          widthClass="sm:w-64"
         />
       </span>
       {INPUT_PROFILE_ORDER.map((pid) => {
@@ -389,7 +410,7 @@ export default function App() {
             disabled={isRunLocked}
             onClick={() => handleSelectProfile(pid)}
             title={`${meta.label} — ${meta.ergonomicFocus}`}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               active
                 ? 'bg-[var(--ea-accent-soft)] text-[var(--ea-text)] border-[var(--ea-accent-border)]'
                 : 'bg-[var(--ea-surface)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
@@ -410,9 +431,10 @@ export default function App() {
         onNavigate={handleNavigate}
         onStartDailyCircuit={handleStartDailyCircuit}
         circuitActive={circuitModeActive && !circuitFinished}
+        hideMobileTabBar={showWorkspace && isRunLocked}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-2.5 space-y-2.5">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-2.5 pb-20 md:pb-3 space-y-2.5">
         <ThemeBar
           mode={themePrefs.mode}
           darkPalette={themePrefs.darkPalette}
@@ -432,29 +454,121 @@ export default function App() {
         )}
 
         {showWorkspace && (
-          <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:h-[calc(100dvh-110px)] lg:min-h-[420px]">
-            <ControlRail
-              mode={circuitModeActive ? 'daily' : 'freeplay'}
-              config={config}
-              runState={runState}
-              supportedDrills={supportedDrills}
-              circuitStages={circuitModeActive ? circuitStages : undefined}
-              activeStageIndex={activeStageIdx}
-              onSelectDrill={handleSelectStudioDrill}
-              onUpdateConfig={handleUpdateConfig}
-              onStart={startCountdown}
-              onPause={() => setRunState('paused')}
-              onResume={() => setRunState('running')}
-              onReset={() => {
-                setLastResult(null);
-                setRunState('idle');
-              }}
-            />
+          <div className="flex flex-col lg:flex-row gap-2.5 lg:gap-3 items-stretch lg:h-[calc(100dvh-110px)] lg:min-h-[420px]">
+            {/* Small-Screen Compact Workspace Bar + Quick Actions */}
+            <div className="lg:hidden bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileControlsOpen((v) => !v)}
+                aria-expanded={mobileControlsOpen}
+                className="inline-flex items-center gap-2 min-w-0 text-left cursor-pointer py-1"
+              >
+                <DrillIcon
+                  drillId={config.drillId}
+                  className="w-4 h-4 text-[var(--ea-accent)] shrink-0"
+                />
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold text-[var(--ea-text)] truncate">
+                    {DRILL_CATALOG[config.drillId].shortName}
+                  </span>
+                  <span className="block text-[10px] font-mono tabular-nums text-[var(--ea-text-muted)] truncate">
+                    T{config.tier} · {config.speedFactor.toFixed(1)}x / {config.precisionFactor.toFixed(1)}x · {config.durationSec}s
+                  </span>
+                </span>
+              </button>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileControlsOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                    mobileControlsOpen
+                      ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
+                      : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-secondary)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Drills</span>
+                  {mobileControlsOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                {runState === 'idle' || runState === 'summary' ? (
+                  <button
+                    type="button"
+                    onClick={startCountdown}
+                    aria-label="Start Drill"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] rounded-lg cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Start</span>
+                  </button>
+                ) : runState === 'running' ? (
+                  <button
+                    type="button"
+                    onClick={() => setRunState('paused')}
+                    aria-label="Pause Drill"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-lg cursor-pointer"
+                  >
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause</span>
+                  </button>
+                ) : runState === 'paused' ? (
+                  <button
+                    type="button"
+                    onClick={() => setRunState('running')}
+                    aria-label="Resume Drill"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] rounded-lg cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Resume</span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLastResult(null);
+                    setRunState('idle');
+                  }}
+                  aria-label="Reset Drill"
+                  className="p-1.5 text-[var(--ea-text-secondary)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-lg cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className={mobileControlsOpen ? 'block lg:h-full' : 'hidden lg:block lg:h-full'}>
+              <ControlRail
+                mode={circuitModeActive ? 'daily' : 'freeplay'}
+                config={config}
+                runState={runState}
+                supportedDrills={supportedDrills}
+                circuitStages={circuitModeActive ? circuitStages : undefined}
+                activeStageIndex={activeStageIdx}
+                onSelectDrill={(id) => {
+                  handleSelectStudioDrill(id);
+                  setMobileControlsOpen(false);
+                }}
+                onUpdateConfig={handleUpdateConfig}
+                onStart={startCountdown}
+                onPause={() => setRunState('paused')}
+                onResume={() => setRunState('running')}
+                onReset={() => {
+                  setLastResult(null);
+                  setRunState('idle');
+                }}
+              />
+            </div>
 
             {runState === 'summary' && lastResult ? (
-              <div className="flex-1 h-full min-h-[360px] overflow-y-auto bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-xl p-5 flex flex-col justify-center gap-4">
+              <div className="flex-1 lg:h-full min-h-[300px] overflow-y-auto bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-xl p-3.5 sm:p-5 flex flex-col justify-center gap-4">
                 {circuitFinished && (
-                  <div className="max-w-2xl mx-auto w-full bg-[var(--ea-ok-soft)] border border-[var(--ea-ok-border)] rounded-xl p-4 flex items-center gap-3">
+                  <div className="max-w-2xl mx-auto w-full bg-[var(--ea-ok-soft)] border border-[var(--ea-ok-border)] rounded-xl p-3.5 sm:p-4 flex items-center gap-3">
                     <CheckCircle2 className="w-5 h-5 text-[var(--ea-ok)] shrink-0" />
                     <div>
                       <p className="text-sm font-semibold text-[var(--ea-text)]">
@@ -496,6 +610,10 @@ export default function App() {
                 onRequestStart={startCountdown}
               />
             )}
+
+            <p className="lg:hidden text-[11px] text-center text-[var(--ea-text-muted)] px-2">
+              Compact viewport mode active · Desktop pointer or tablet mouse recommended for full sweep range.
+            </p>
           </div>
         )}
 

@@ -24,9 +24,13 @@ export const RadarChart: React.FC<RadarChartProps> = ({
 }) => {
   const axes = sanitizeSelectedRadarAxes(selectedAxes ?? allowedDrills, allowedDrills);
   const shapeLabel = getPolygonShapeLabel(axes.length);
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size * 0.3;
+  const padX = 76;
+  const padY = 34;
+  const viewW = size + padX * 2;
+  const viewH = size + padY * 2;
+  const cx = viewW / 2;
+  const cy = viewH / 2;
+  const radius = size * 0.34;
   const levels = [20, 40, 60, 80, 100];
 
   const getPoint = (axisIdx: number, val: number) => {
@@ -48,10 +52,8 @@ export const RadarChart: React.FC<RadarChartProps> = ({
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      className="mx-auto overflow-visible"
+      viewBox={`0 0 ${viewW} ${viewH}`}
+      className="w-full max-w-[360px] h-auto mx-auto"
       role="img"
       aria-label={`${shapeLabel} skill calibration mastery radar across ${axes.length} axes (0 to 100 percent)`}
     >

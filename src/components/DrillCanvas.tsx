@@ -1108,8 +1108,8 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
-    const w = Math.max(360, Math.floor(container.clientWidth));
-    const h = Math.max(360, Math.floor(container.clientHeight));
+    const w = Math.max(260, Math.floor(container.clientWidth));
+    const h = Math.max(260, Math.floor(container.clientHeight));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.floor(w * dpr);
     const targetH = Math.floor(h * dpr);
@@ -3457,7 +3457,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 h-full min-h-[360px] bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl overflow-hidden select-none transition-colors"
+      className="relative flex-1 h-[56dvh] min-h-[300px] max-h-[520px] lg:h-full lg:min-h-[360px] lg:max-h-none bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl overflow-hidden select-none transition-colors"
     >
       <canvas
         ref={canvasRef}
@@ -3472,15 +3472,15 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
 
       {runState === 'idle' && (
         <div
-          className="absolute inset-0 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+          className="absolute inset-0 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
           style={{ backgroundColor: themeTokens.overlayScrim }}
         >
-          <div className="max-w-md w-full text-center bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 space-y-3">
+          <div className="max-w-md w-full text-center bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 my-auto">
             <div>
               <p className="text-[11px] font-mono text-[var(--ea-text-muted)] uppercase tracking-wider mb-0.5">
                 {mode === 'daily' ? 'Daily Circuit' : 'Calibration Drill'}
               </p>
-              <h3 className="text-lg font-semibold text-[var(--ea-text)] inline-flex items-center justify-center gap-2">
+              <h3 className="text-base sm:text-lg font-semibold text-[var(--ea-text)] inline-flex items-center justify-center gap-2">
                 <DrillIcon
                   drillId={config.drillId}
                   className="w-4 h-4 text-[var(--ea-accent)] shrink-0"
@@ -3494,7 +3494,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             <button
               type="button"
               onClick={onRequestStart}
-              className="w-full sm:w-auto px-6 py-2 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto px-6 py-2.5 sm:py-2 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Start Drill
             </button>

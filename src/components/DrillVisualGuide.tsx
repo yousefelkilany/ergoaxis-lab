@@ -81,8 +81,9 @@ export const DrillVisualGuide: React.FC<DrillVisualGuideProps> = ({
   const info = GUIDE_STEPS[drillId];
 
   const renderDiagram = () => {
-    const svgClass =
-      'w-full h-28 bg-[var(--ea-surface-alt)] rounded-lg border border-[var(--ea-border)]';
+    const svgClass = compact
+      ? 'w-full h-20 sm:h-28 bg-[var(--ea-surface-alt)] rounded-lg border border-[var(--ea-border)]'
+      : 'w-full h-28 bg-[var(--ea-surface-alt)] rounded-lg border border-[var(--ea-border)]';
 
     switch (drillId) {
       case 'path':

@@ -67,10 +67,10 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Hero Split */}
-      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div className="lg:col-span-6 space-y-4">
+      <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-center">
+        <div className="lg:col-span-6 space-y-3.5 sm:space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ea-text-muted)]">
             <span className="font-medium text-[var(--ea-accent)]">
               {profileMeta.label}
@@ -83,11 +83,11 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
             <span>~{estimatedCircuitMinutes} min</span>
           </div>
 
-          <h1 className="text-3xl lg:text-4xl font-bold text-[var(--ea-text)] tracking-tight text-balance">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--ea-text)] tracking-tight text-balance">
             Build pointer speed and actuation stability without drift.
           </h1>
 
-          <p className="text-base text-[var(--ea-text-secondary)] leading-relaxed max-w-2xl">
+          <p className="text-sm sm:text-base text-[var(--ea-text-secondary)] leading-relaxed max-w-2xl">
             Active profile focus: {profileMeta.ergonomicFocus}. Run today&apos;s adaptive {todaysFive.length}-drill mix—prioritized by your lowest-mastery skills—or practice any of the {supportedDrills.length} supported drills individually.
           </p>
 
@@ -157,9 +157,9 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
       {/* 4-Column Baseline KPI Strip */}
       <section
         aria-label="Training Baseline"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-4"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
       >
-        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5">
+        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-5">
           <span className="block text-xs font-medium text-[var(--ea-text-muted)]">
             Daily Workout Streak
           </span>
@@ -171,7 +171,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5">
+        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-5">
           <span className="block text-xs font-medium text-[var(--ea-text-muted)]">
             Mean Adaptive Tier
           </span>
@@ -185,7 +185,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5">
+        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-5">
           <span className="block text-xs font-medium text-[var(--ea-text-muted)]">
             Completed Drills
           </span>
@@ -197,7 +197,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5">
+        <div className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 sm:p-5">
           <span className="block text-xs font-medium text-[var(--ea-text-muted)]">
             Active Lab Time
           </span>
@@ -247,7 +247,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {filteredCurriculum.map((id) => {
               const meta = DRILL_CATALOG[id];
               const best = profileData.personalBests[id];
@@ -260,7 +260,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
               return (
                 <div
                   key={id}
-                  className={`bg-[var(--ea-surface)] border rounded-xl p-5 flex flex-col justify-between gap-4 ${
+                  className={`bg-[var(--ea-surface)] border rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 sm:gap-4 ${
                     isQueuedToday
                       ? 'border-[var(--ea-accent-border)]'
                       : 'border-[var(--ea-border)]'

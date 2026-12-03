@@ -196,7 +196,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                 description="Automatically raises or lowers Tier (1–10) per trial, then scales Tempo and Tightness past Tier 10."
                 align="left"
                 placement="top"
-                widthClass="w-56"
+                widthClass="sm:w-56"
               />
             </span>
             <button
@@ -286,7 +286,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                       detail="Auto-scales past Tier 10"
                       align="left"
                       placement="top"
-                      widthClass="w-52"
+                      widthClass="sm:w-52"
                     />
                   </span>
                   <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
@@ -318,7 +318,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                       detail="Auto-scales past Tier 10"
                       align="right"
                       placement="top"
-                      widthClass="w-52"
+                      widthClass="sm:w-52"
                     />
                   </span>
                   <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
