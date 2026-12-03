@@ -15,7 +15,7 @@
 
 **ErgoAxis Lab** is a biomechanical pointer calibration and ergonomic precision trainer built with React, TypeScript, Tailwind CSS, and a high-DPI 2D HTML5 Canvas engine.
 
-Originally designed to help vertical-mouse users eliminate sideways click drift and build smooth forearm sweeps, it now supports **four isolated pointer hardware profiles** (`Vertical Mouse`, `Standard Mouse`, `Gyro Controller`, and `Trackball / Touch`), **eight specialized drills**, and an **adaptive difficulty engine** that keeps scaling continuously past Tier 10. Everything runs 100% client-side in your browser—no backend, accounts, or API keys required.
+Engineered to help pointer users eliminate actuation click drift, stabilize micro-nudges, and build smooth forearm sweeps, it supports **four isolated pointer hardware profiles** (`Vertical Mouse`, `Standard Mouse`, `Gyro Controller`, and `Trackball / Touch`), **eight specialized drills**, and an **adaptive difficulty engine** that keeps scaling continuously past Tier 10. Everything runs 100% client-side in your browser—no backend, accounts, or API keys required.
 
 ---
 

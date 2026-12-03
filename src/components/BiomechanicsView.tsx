@@ -53,7 +53,7 @@ const PROFILE_GUIDES: Record<
     muscleSummary: 'Elbow sweep + wrist micro-adjust · Isolated index flexion',
     points: [
       {
-        title: '01. Vertical Click Isolation',
+        title: '01. Downward Click Isolation',
         body: 'Even downward clicks can pull a lightweight mouse backward or inward if your grip tightens mid-click. Keep fingertip pressure neutral before pressing and isolate index finger travel.',
       },
       {
@@ -286,7 +286,7 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
                 Live Click-Drift Diagnostic Pad
               </h2>
               <p className="text-xs text-[var(--ea-text-secondary)] mt-0.5">
-                Click normally anywhere inside the grid below (left or right click) to inspect exact sideways cursor slip.
+                Click normally anywhere inside the grid below (left or right click) to inspect actuation slip and directional bias.
               </p>
             </div>
             <button
@@ -313,7 +313,7 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
             {samples.length === 0 && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <span className="text-xs font-mono text-[var(--ea-text-secondary)] bg-[var(--ea-surface)] px-3 py-1.5 rounded border border-[var(--ea-border)]">
-                  Click anywhere here to measure lateral push vector
+                  Click anywhere here to measure actuation drift vector
                 </span>
               </div>
             )}
@@ -372,7 +372,7 @@ export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
                 </span>
                 <InfoTooltip
                   title="Avg Lateral Bias (Δx)"
-                  description="Signed horizontal shift during clicks. Negative values point left (common when pushing side-mounted vertical buttons without enough thumb brace)."
+                  description="Signed horizontal shift during clicks. Negative values point left (common when pushing side-mounted buttons without an opposing brace, or on asymmetric grip shifts)."
                   align="right"
                   widthClass="w-56"
                 />

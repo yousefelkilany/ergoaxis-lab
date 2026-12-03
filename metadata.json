@@ -1,6 +1,6 @@
 {
   "name": "ErgoAxis Lab",
-  "description": "Clinical vertical mouse trainer with adaptive path-following, dexterity, anti-drift click stability, drag-lasso, and scroll precision drills.",
+  "description": "Clinical pointer calibration and ergonomic precision trainer for vertical mice, standard mice, gyro controllers, and trackballs with adaptive biomechanical drills.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

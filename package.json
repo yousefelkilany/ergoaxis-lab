@@ -2,7 +2,7 @@
   "name": "ergoaxis-lab",
   "private": true,
   "version": "1.0.0",
-  "description": "Vertical mouse adaptation and precision trainer with adaptive biomechanical drills.",
+  "description": "Pointer calibration and ergonomic precision trainer with adaptive biomechanical drills.",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
