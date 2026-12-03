@@ -43,6 +43,7 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_GITHUB_REPO: ${{ github.repository }}
 
       - name: Prepare Pages artifacts
         run: |

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-label="Eight biomechanical training drills geometry overview">
+  <rect x="1" y="1" width="958" height="398" rx="14" fill="#0B132B" stroke="#2B3A67" stroke-width="2"/>
+  <text x="24" y="34" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#F1F5F9">8 Biomechanical Drill Mechanics</text>
+  <text x="936" y="34" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#8596B5">Daily Circuit selects 5 lowest-mastery modules per profile</text>
+
+  <!-- 4x2 Card Grid -->
+  <!-- Card 1: Path Control -->
+  <rect x="20" y="52" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="34" y="74" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">01. Path Control</text>
+  <text x="34" y="90" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Corridor Adherence · 35s</text>
+  <path d="M 38 158 C 72 110, 128 176, 166 132 C 186 110, 206 138, 222 122" fill="none" stroke="#273866" stroke-width="20" stroke-linecap="round"/>
+  <path d="M 38 158 C 72 110, 128 176, 166 132 C 186 110, 206 138, 222 122" fill="none" stroke="#38BDF8" stroke-width="2"/>
+  <circle cx="38" cy="158" r="5" fill="#39FF88"/>
+  <circle cx="144" cy="147" r="9" fill="rgba(57,255,136,0.18)" stroke="#39FF88" stroke-width="2"/>
+  <text x="34" y="194" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Bezier sweep inside moving gate</text>
+
+  <!-- Card 2: Target Pursuit -->
+  <rect x="253" y="52" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="267" y="74" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">02. Target Pursuit</text>
+  <text x="267" y="90" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Time-on-Target · 35s</text>
+  <path d="M 278 150 Q 345 102, 412 152 Q 436 168, 452 132" fill="none" stroke="#2B3A67" stroke-width="2" stroke-dasharray="4 4"/>
+  <circle cx="384" cy="134" r="18" fill="rgba(56,189,248,0.18)" stroke="#38BDF8" stroke-width="2"/>
+  <circle cx="384" cy="134" r="4" fill="#39FF88"/>
+  <line x1="384" y1="134" x2="412" y2="146" stroke="#39FF88" stroke-width="1.5"/>
+  <text x="267" y="194" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Smooth glide tracking without jitter</text>
+
+  <!-- Card 3: Dexterity Burst -->
+  <rect x="486" y="52" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="500" y="74" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">03. Dexterity Burst</text>
+  <text x="500" y="90" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Throughput (bits/s) · 35s</text>
+  <line x1="538" y1="146" x2="646" y2="124" stroke="#64748B" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <circle cx="538" cy="146" r="15" fill="rgba(57,255,136,0.18)" stroke="#39FF88" stroke-width="2.5"/>
+  <circle cx="538" cy="146" r="4" fill="#39FF88"/>
+  <circle cx="646" cy="124" r="11" fill="rgba(125,211,252,0.12)" stroke="#7DD3FC" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <text x="500" y="194" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Fitts's Law bursts + next-target cue</text>
+
+  <!-- Card 4: Double-Tap -->
+  <rect x="719" y="52" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="733" y="74" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">04. Double-Tap</text>
+  <text x="733" y="90" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Dual-Tap Lock · 30s</text>
+  <circle cx="829" cy="138" r="22" fill="rgba(56,189,248,0.12)" stroke="#38BDF8" stroke-width="1.5"/>
+  <path d="M 829 116 A 22 22 0 1 1 807 138" fill="none" stroke="#39FF88" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="829" cy="138" r="9" fill="rgba(57,255,136,0.22)" stroke="#39FF88" stroke-width="1.5"/>
+  <text x="862" y="142" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#39FF88">2/2</text>
+  <text x="733" y="194" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Rapid 2x clicks with zero lateral slip</text>
+
+  <!-- Row 2 -->
+  <!-- Card 5: Click Stability -->
+  <rect x="20" y="224" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="34" y="246" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">05. Click Stability</text>
+  <text x="34" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Mean Click Drift · 30s</text>
+  <line x1="90" y1="312" x2="170" y2="312" stroke="#2B3A67" stroke-width="1"/>
+  <line x1="130" y1="278" x2="130" y2="346" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="130" cy="312" r="20" fill="rgba(56,189,248,0.1)" stroke="#38BDF8" stroke-width="1.5"/>
+  <circle cx="130" cy="312" r="3.5" fill="#39FF88"/>
+  <line x1="130" y1="312" x2="146" y2="307" stroke="#FB7185" stroke-width="2"/>
+  <circle cx="146" cy="307" r="3" fill="#FB7185"/>
+  <text x="34" y="366" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Measures down-to-up Δx click slip</text>
+
+  <!-- Card 6: Fine Slotting -->
+  <rect x="253" y="224" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="267" y="246" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">06. Fine Slotting</text>
+  <text x="267" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Slot Alignment · 35s</text>
+  <rect x="282" y="294" width="162" height="6" rx="3" fill="#FB7185" opacity="0.65"/>
+  <rect x="282" y="328" width="162" height="6" rx="3" fill="#FB7185" opacity="0.65"/>
+  <rect x="374" y="302" width="38" height="24" rx="4" fill="rgba(57,255,136,0.16)" stroke="#39FF88" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <rect x="312" y="305" width="28" height="18" rx="4" fill="#38BDF8"/>
+  <line x1="342" y1="314" x2="370" y2="314" stroke="#39FF88" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <text x="267" y="366" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Micro-nudge into notch without hitting rails</text>
+
+  <!-- Card 7: Drag & Lasso -->
+  <rect x="486" y="224" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="500" y="246" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">07. Drag &amp; Lasso</text>
+  <text x="500" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Lock &amp; Loop Accuracy · 40s</text>
+  <ellipse cx="586" cy="312" rx="44" ry="26" fill="rgba(56,189,248,0.12)" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/>
+  <circle cx="570" cy="308" r="6" fill="#38BDF8"/>
+  <circle cx="598" cy="316" r="6" fill="#38BDF8"/>
+  <polygon points="656,298 666,316 646,316" fill="#FACC15"/>
+  <text x="500" y="366" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Block docking + closed-loop lassos</text>
+
+  <!-- Card 8: Scroll & Thumb -->
+  <rect x="719" y="224" width="220" height="156" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="733" y="246" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">08. Scroll &amp; Thumb</text>
+  <text x="733" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">Band Stop Precision · 35s</text>
+  <rect x="742" y="294" width="174" height="36" rx="6" fill="#0B132B" stroke="#2B3A67" stroke-width="1"/>
+  <rect x="822" y="295" width="26" height="34" fill="rgba(57,255,136,0.2)" stroke="#39FF88" stroke-width="1"/>
+  <line x1="835" y1="290" x2="835" y2="334" stroke="#39FF88" stroke-width="2.5"/>
+  <text x="752" y="316" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#8596B5">0mm</text>
+  <text x="878" y="316" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#8596B5">100</text>
+  <text x="733" y="366" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#B8C5DB">Vernier wheel stop + thumb confirm</text>
+</svg>

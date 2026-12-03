@@ -1,6 +1,12 @@
-import React from 'react';
-import { Activity, Compass, Crosshair, TrendingUp } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Activity, Compass, Crosshair, Star, TrendingUp } from 'lucide-react';
 import type { AppView } from '../types/ergo';
+import {
+  fetchGithubStars,
+  formatStarCount,
+  getGithubRepoUrl,
+  resolveGithubRepo,
+} from '../utils/github';
 
 interface TopBarProps {
   activeView: AppView;
@@ -29,10 +35,24 @@ export const TopBar: React.FC<TopBarProps> = ({
   circuitActive,
   hideMobileTabBar = false,
 }) => {
+  const githubRepo = resolveGithubRepo();
+  const githubUrl = getGithubRepoUrl(githubRepo);
+  const [stars, setStars] = useState<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchGithubStars(githubRepo, controller.signal).then((count) => {
+      if (!controller.signal.aborted) {
+        setStars(count);
+      }
+    });
+    return () => controller.abort();
+  }, [githubRepo]);
+
   return (
     <>
       <header className="bg-[var(--ea-surface)] border-b border-[var(--ea-border)] sticky top-0 z-30 transition-colors">
-        <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 h-13 sm:h-14 flex items-center justify-between gap-3 md:gap-6 lg:gap-8">
+        <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 h-13 sm:h-14 flex items-center justify-between gap-2 md:gap-6 lg:gap-8">
           {/* Zone 1: Single-line brand wordmark */}
           <button
             type="button"
@@ -66,8 +86,40 @@ export const TopBar: React.FC<TopBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: 1 primary CTA button */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: GitHub Repository Star Link + Primary Action */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <a
+              href={githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`View ${githubRepo} on GitHub`}
+              aria-label={
+                stars !== null
+                  ? `Visit ${githubRepo} on GitHub (${stars.toLocaleString()} stars)`
+                  : `Visit ${githubRepo} on GitHub`
+              }
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--ea-border)] bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)] hover:border-[var(--ea-accent-border)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ea-accent)]"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current shrink-0"
+              >
+                <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+              </svg>
+              <span
+                className="h-3 w-px bg-[var(--ea-border)]"
+                aria-hidden="true"
+              />
+              <Star
+                className="w-3 h-3 text-[var(--ea-warn)] fill-[var(--ea-warn)] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="font-mono tabular-nums text-[var(--ea-text)]">
+                {stars !== null ? formatStarCount(stars) : 'Star'}
+              </span>
+            </a>
+
             <button
               type="button"
               onClick={onStartDailyCircuit}

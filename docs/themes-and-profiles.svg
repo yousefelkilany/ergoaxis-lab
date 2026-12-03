@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="Isolated input profiles and multi-palette theme system">
+  <rect x="1" y="1" width="958" height="218" rx="14" fill="#0B132B" stroke="#2B3A67" stroke-width="2"/>
+
+  <!-- Left Half: Isolated Input Profiles -->
+  <text x="24" y="34" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">Isolated Input Device Profiles</text>
+  <text x="24" y="52" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8596B5">Separate tiers, streaks, calibration radars &amp; hardware-filtered drills</text>
+
+  <rect x="24" y="68" width="212" height="60" rx="8" fill="#131B33" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="36" y="90" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">Vertical Mouse</text>
+  <text x="224" y="90" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#39FF88">8/8 Drills</text>
+  <text x="36" y="110" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#B8C5DB">Handshake grip &amp; thumb brace</text>
+
+  <rect x="248" y="68" width="212" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="260" y="90" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">Standard Mouse</text>
+  <text x="448" y="90" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#39FF88">8/8 Drills</text>
+  <text x="260" y="110" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#B8C5DB">Palm/claw glide &amp; wheel indexing</text>
+
+  <rect x="24" y="140" width="212" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="36" y="162" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">Gyro Controller</text>
+  <text x="224" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#38BDF8">7/8 Drills</text>
+  <text x="36" y="182" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#B8C5DB">Dual-wrist pitch &amp; trigger anti-dip</text>
+
+  <rect x="248" y="140" width="212" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="260" y="162" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">Trackball / Touch</text>
+  <text x="448" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#38BDF8">7/8 Drills</text>
+  <text x="260" y="182" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#B8C5DB">Stiction breakaway &amp; surface sweeps</text>
+
+  <!-- Vertical divider -->
+  <line x1="482" y1="24" x2="482" y2="196" stroke="#22325C" stroke-width="1"/>
+
+  <!-- Right Half: Theme Palettes -->
+  <text x="504" y="34" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#F1F5F9">Theme System (Light · Dark · System)</text>
+  <text x="504" y="52" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8596B5">Pre-paint hydration + 5 curated dark palettes</text>
+
+  <!-- Row 1 swatches -->
+  <rect x="504" y="68" width="138" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="524" cy="90" r="8" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1"/>
+  <circle cx="538" cy="90" r="8" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+  <circle cx="552" cy="90" r="8" fill="#2563EB"/>
+  <text x="516" y="114" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#F1F5F9">Light Mode</text>
+
+  <rect x="652" y="68" width="138" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="672" cy="90" r="8" fill="#121212" stroke="#525252" stroke-width="1"/>
+  <circle cx="686" cy="90" r="8" fill="#1A1A1A" stroke="#525252" stroke-width="1"/>
+  <circle cx="700" cy="90" r="8" fill="#E0E0E0"/>
+  <text x="664" y="114" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#F1F5F9">Charcoal</text>
+
+  <rect x="800" y="68" width="136" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="820" cy="90" r="8" fill="#0B132B" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="834" cy="90" r="8" fill="#38BDF8"/>
+  <circle cx="848" cy="90" r="8" fill="#39FF88"/>
+  <text x="812" y="114" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#F1F5F9">Slate Electric</text>
+
+  <!-- Row 2 swatches -->
+  <rect x="504" y="140" width="138" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="524" cy="162" r="8" fill="#2C2C2C" stroke="#4A4A4A" stroke-width="1"/>
+  <circle cx="538" cy="162" r="8" fill="#A8DADC"/>
+  <circle cx="552" cy="162" r="8" fill="#B39CD0"/>
+  <text x="516" y="186" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#F1F5F9">Muted Pastel</text>
+
+  <rect x="652" y="140" width="138" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="672" cy="162" r="8" fill="#1C1C1C" stroke="#3E3630" stroke-width="1"/>
+  <circle cx="686" cy="162" r="8" fill="#F5E8D8"/>
+  <circle cx="700" cy="162" r="8" fill="#FF6F61"/>
+  <text x="664" y="186" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#F1F5F9">Warm Earth</text>
+
+  <rect x="800" y="140" width="136" height="60" rx="8" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <circle cx="820" cy="162" r="8" fill="#1A1A1A" stroke="#2E3D40" stroke-width="1"/>
+  <circle cx="834" cy="162" r="8" fill="#2DD4BF"/>
+  <circle cx="848" cy="162" r="8" fill="#C084FC"/>
+  <text x="812" y="186" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#F1F5F9">Jewel Tones</text>
+</svg>

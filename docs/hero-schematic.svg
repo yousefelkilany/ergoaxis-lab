@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300" role="img" aria-label="ErgoAxis Lab biomechanical calibration schematic">
+  <defs>
+    <pattern id="minorGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#16213E" stroke-width="1"/>
+    </pattern>
+    <pattern id="majorGrid" width="96" height="96" patternUnits="userSpaceOnUse">
+      <rect width="96" height="96" fill="url(#minorGrid)"/>
+      <path d="M 96 0 L 0 0 0 96" fill="none" stroke="#22325C" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer lab frame -->
+  <rect x="1" y="1" width="958" height="298" rx="16" fill="#0B132B" stroke="#2B3A67" stroke-width="2"/>
+  <rect x="16" y="16" width="928" height="268" rx="12" fill="url(#majorGrid)" stroke="#1E2A4A" stroke-width="1"/>
+
+  <!-- Left Title Block -->
+  <text x="42" y="64" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="30" font-weight="700" fill="#F1F5F9" letter-spacing="-0.5">ErgoAxis Lab</text>
+  <text x="42" y="90" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" fill="#B8C5DB">Biomechanical Pointer Calibration &amp; Precision Trainer</text>
+
+  <!-- Spec Readout Table (clean unboxed rows) -->
+  <line x1="42" y1="112" x2="368" y2="112" stroke="#22325C" stroke-width="1"/>
+  <text x="42" y="136" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#8596B5">DRILL SUITE</text>
+  <text x="200" y="136" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">8 Modules · 5-Stage Circuit</text>
+
+  <text x="42" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#8596B5">ADAPTIVE SCALE</text>
+  <text x="200" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#39FF88">Tier 1–10 + 0.5x–2.0x Auto</text>
+
+  <text x="42" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#8596B5">INPUT PROFILES</text>
+  <text x="200" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#F1F5F9">Vertical · Mouse · Gyro · Touch</text>
+
+  <text x="42" y="214" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#8596B5">PERSISTENCE</text>
+  <text x="200" y="214" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#F1F5F9">LocalStorage · CSV / ZIP</text>
+  <line x1="42" y1="232" x2="368" y2="232" stroke="#22325C" stroke-width="1"/>
+
+  <text x="42" y="256" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#8596B5">Zero Backend · 60fps HTML5 Canvas · React 19 + TypeScript</text>
+
+  <!-- Panel 1: Bezier Path & Pursuit Preview -->
+  <rect x="404" y="36" width="232" height="106" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="418" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#8596B5">ARC CORRIDOR &amp; PACING</text>
+  <path d="M 424 114 C 460 66, 515 128, 560 80 C 584 56, 604 94, 620 76" fill="none" stroke="#273866" stroke-width="18" stroke-linecap="round"/>
+  <path d="M 424 114 C 460 66, 515 128, 560 80 C 584 56, 604 94, 620 76" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <circle cx="424" cy="114" r="6" fill="#39FF88"/>
+  <circle cx="560" cy="80" r="10" fill="rgba(57,255,136,0.16)" stroke="#39FF88" stroke-width="2"/>
+  <circle cx="560" cy="80" r="3" fill="#39FF88"/>
+
+  <!-- Panel 2: Click Drift Vector Crosshair -->
+  <rect x="404" y="156" width="232" height="108" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="418" y="176" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#8596B5">ANTI-DRIFT VECTOR (Δx)</text>
+  <line x1="454" y1="218" x2="546" y2="218" stroke="#22325C" stroke-width="1"/>
+  <line x1="500" y1="184" x2="500" y2="252" stroke="#22325C" stroke-width="1"/>
+  <circle cx="500" cy="218" r="24" fill="rgba(56,189,248,0.10)" stroke="#38BDF8" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <circle cx="500" cy="218" r="4" fill="#39FF88"/>
+  <line x1="500" y1="218" x2="520" y2="212" stroke="#FACC15" stroke-width="2"/>
+  <circle cx="520" cy="212" r="3.5" fill="#FACC15"/>
+  <text x="556" y="214" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#FACC15">Δx +1.8px</text>
+  <text x="556" y="230" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#8596B5">counter-brace</text>
+
+  <!-- Panel 3: 8-Axis Octagon Radar Preview -->
+  <rect x="652" y="36" width="268" height="228" rx="10" fill="#131B33" stroke="#2B3A67" stroke-width="1"/>
+  <text x="666" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#8596B5">8-AXIS MASTERY RADAR (3–8 SELECTABLE)</text>
+
+  <!-- Octagon rings centered at (786, 156) -->
+  <!-- Outer R=68 -->
+  <polygon points="786,88 834,108 854,156 834,204 786,224 738,204 718,156 738,108" fill="none" stroke="#2B3A67" stroke-width="1"/>
+  <!-- Mid R=45 -->
+  <polygon points="786,111 818,124 831,156 818,188 786,201 754,188 741,156 754,124" fill="none" stroke="#22325C" stroke-width="1"/>
+  <!-- Inner R=23 -->
+  <polygon points="786,133 802,140 809,156 802,172 786,179 770,172 763,156 770,140" fill="none" stroke="#1E2A4A" stroke-width="1"/>
+
+  <!-- Radial spokes -->
+  <line x1="786" y1="88" x2="786" y2="224" stroke="#1E2A4A" stroke-width="1"/>
+  <line x1="718" y1="156" x2="854" y2="156" stroke="#1E2A4A" stroke-width="1"/>
+  <line x1="738" y1="108" x2="834" y2="204" stroke="#1E2A4A" stroke-width="1"/>
+  <line x1="834" y1="108" x2="738" y2="204" stroke="#1E2A4A" stroke-width="1"/>
+
+  <!-- Mastery Polygon -->
+  <polygon points="786,98 826,116 842,156 818,188 786,214 750,192 730,156 746,116" fill="rgba(56,189,248,0.22)" stroke="#38BDF8" stroke-width="2"/>
+  <circle cx="786" cy="98" r="3" fill="#39FF88"/>
+  <circle cx="826" cy="116" r="3" fill="#39FF88"/>
+  <circle cx="842" cy="156" r="3" fill="#39FF88"/>
+  <circle cx="818" cy="188" r="3" fill="#39FF88"/>
+  <circle cx="786" cy="214" r="3" fill="#39FF88"/>
+  <circle cx="750" cy="192" r="3" fill="#39FF88"/>
+  <circle cx="730" cy="156" r="3" fill="#39FF88"/>
+  <circle cx="746" cy="116" r="3" fill="#39FF88"/>
+
+  <!-- Vertex Labels -->
+  <text x="786" y="79" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Path</text>
+  <text x="844" y="106" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Pursuit</text>
+  <text x="862" y="159" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Burst</text>
+  <text x="844" y="212" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">2x-Tap</text>
+  <text x="786" y="240" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Drift</text>
+  <text x="728" y="212" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Slot</text>
+  <text x="710" y="159" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Lasso</text>
+  <text x="728" y="106" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#B8C5DB">Scroll</text>
+</svg>
