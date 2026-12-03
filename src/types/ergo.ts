@@ -1,7 +1,10 @@
 export type DrillId =
   | 'path'
+  | 'pursuit'
   | 'dexterity'
+  | 'double_tap'
   | 'stability'
+  | 'micro_slot'
   | 'drag_lasso'
   | 'scroll_thumb';
 
@@ -87,6 +90,7 @@ export interface LabStorage {
   lastWorkoutDate: string | null;
   totalTrainingSeconds: number;
   preferredDurationSec: number;
+  selectedRadarAxes: DrillId[];
 }
 
 export interface DrillMetadata {

@@ -1,22 +1,27 @@
 import React, { useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
-import type { LabStorage } from '../types/ergo';
+import type { DrillId, LabStorage } from '../types/ergo';
 import {
-  DAILY_CIRCUIT_ORDER,
+  ALL_DRILL_ORDER,
   DRILL_CATALOG,
   exportSessionsAsCsv,
   getAxisMasteryMap,
+  getPolygonShapeLabel,
   isSessionQualifiedPass,
+  sanitizeSelectedRadarAxes,
+  selectSmartDailyCircuitDrills,
 } from '../utils/storage';
-import { RadarChart } from './RadarChart';
+import { RadarAxisSelector, RadarChart } from './RadarChart';
 
 interface ProgressViewProps {
   storage: LabStorage;
+  onChangeRadarAxes: (axes: DrillId[]) => void;
   onResetAllData: () => void;
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
   storage,
+  onChangeRadarAxes,
   onResetAllData,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -48,6 +53,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       : '';
 
   const masteryMap = getAxisMasteryMap(storage.axisCalibrations);
+  const activeAxes = sanitizeSelectedRadarAxes(storage.selectedRadarAxes);
+  const activeSet = new Set(activeAxes);
+  const shapeLabel = getPolygonShapeLabel(activeAxes.length);
+  const todaysFive = selectSmartDailyCircuitDrills(storage);
 
   return (
     <div className="space-y-6">
@@ -107,23 +116,40 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
       {/* Radar + Accuracy Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 flex flex-col items-center justify-between">
+        <div className="lg:col-span-5 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 flex flex-col items-center justify-between gap-4">
           <div className="w-full">
             <h2 className="text-base font-semibold text-[var(--ea-text)]">
-              Five-Axis Calibration Profile
+              {shapeLabel} Calibration Profile
             </h2>
             <p className="text-xs text-[var(--ea-text-muted)] mt-0.5">
               Skill mastery scaled by Tier (1–10) × Tempo × Tightness (T10 @ 1.0x/1.0x = 62.5%)
             </p>
           </div>
-          <div className="py-4">
-            <RadarChart values={masteryMap} size={260} />
+          <div className="py-2">
+            <RadarChart
+              values={masteryMap}
+              selectedAxes={activeAxes}
+              size={260}
+            />
           </div>
+          <RadarAxisSelector
+            selectedAxes={activeAxes}
+            todaysFive={todaysFive}
+            onChangeAxes={onChangeRadarAxes}
+          />
           <div className="w-full space-y-1.5 pt-3 border-t border-[var(--ea-border-subtle)] text-xs font-mono tabular-nums">
-            {DAILY_CIRCUIT_ORDER.map((id) => {
+            {ALL_DRILL_ORDER.map((id) => {
               const cal = storage.axisCalibrations[id];
+              const isSelected = activeSet.has(id);
               return (
-                <div key={id} className="flex items-center justify-between text-[var(--ea-text-secondary)]">
+                <div
+                  key={id}
+                  className={`flex items-center justify-between transition-opacity ${
+                    isSelected
+                      ? 'text-[var(--ea-text-secondary)]'
+                      : 'text-[var(--ea-text-muted)] opacity-55'
+                  }`}
+                >
                   <span>{DRILL_CATALOG[id].shortName}</span>
                   <span className="text-right">
                     <span className="font-semibold text-[var(--ea-text)]">
@@ -215,10 +241,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           {/* Personal Bests Summary */}
           <div className="border-t border-[var(--ea-border)] pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ea-text-muted)] mb-3">
-              Personal Bests by Drill
+              Personal Bests by Drill (All 8 Axes)
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {DAILY_CIRCUIT_ORDER.map((id) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {ALL_DRILL_ORDER.map((id) => {
                 const best = storage.personalBests[id];
                 return (
                   <div
@@ -286,50 +312,50 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                 {storage.sessions.slice(0, 25).map((s) => {
                   const passed = isSessionQualifiedPass(s);
                   return (
-                  <tr key={s.id} className="hover:bg-[var(--ea-surface-alt)]/60">
-                    <td className="py-3 px-6 text-xs text-[var(--ea-text-muted)] font-mono tabular-nums whitespace-nowrap">
-                      {new Date(s.timestamp).toLocaleString([], {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-[var(--ea-text)] whitespace-nowrap">
-                      {DRILL_CATALOG[s.drillId].shortName}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-[var(--ea-text-secondary)] capitalize">
-                      {s.mode}
-                    </td>
-                    <td
-                      className={`py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap ${
-                        passed ? 'text-[var(--ea-accent)]' : 'text-[var(--ea-warn)]'
-                      }`}
-                      title={passed ? 'Tier cleared' : 'Tier not cleared'}
-                    >
-                      T{s.tierStart}→{s.tierReached.toFixed(1)}
-                      {!passed ? ' (Miss)' : ''}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                      {(s.speedFactor ?? 1).toFixed(1)}x
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                      {(s.precisionFactor ?? 1).toFixed(1)}x
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text)]">
-                      {s.accuracyPct.toFixed(1)}%
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                      {s.avgDriftPx.toFixed(2)} px
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
-                      {s.avgSpeedPxPerSec} px/s
-                    </td>
-                    <td className="py-3 px-6 text-right font-mono tabular-nums font-semibold text-[var(--ea-text)]">
-                      {s.score}
-                      {s.isPersonalBest ? ' ★' : ''}
-                    </td>
-                  </tr>
+                    <tr key={s.id} className="hover:bg-[var(--ea-surface-alt)]/60">
+                      <td className="py-3 px-6 text-xs text-[var(--ea-text-muted)] font-mono tabular-nums whitespace-nowrap">
+                        {new Date(s.timestamp).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="py-3 px-4 font-medium text-[var(--ea-text)] whitespace-nowrap">
+                        {DRILL_CATALOG[s.drillId]?.shortName ?? s.drillId}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-[var(--ea-text-secondary)] capitalize">
+                        {s.mode}
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap ${
+                          passed ? 'text-[var(--ea-accent)]' : 'text-[var(--ea-warn)]'
+                        }`}
+                        title={passed ? 'Tier cleared' : 'Tier not cleared'}
+                      >
+                        T{s.tierStart}→{s.tierReached.toFixed(1)}
+                        {!passed ? ' (Miss)' : ''}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
+                        {(s.speedFactor ?? 1).toFixed(1)}x
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
+                        {(s.precisionFactor ?? 1).toFixed(1)}x
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text)]">
+                        {s.accuracyPct.toFixed(1)}%
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
+                        {s.avgDriftPx.toFixed(2)} px
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--ea-text-secondary)]">
+                        {s.avgSpeedPxPerSec} px/s
+                      </td>
+                      <td className="py-3 px-6 text-right font-mono tabular-nums font-semibold text-[var(--ea-text)]">
+                        {s.score}
+                        {s.isPersonalBest ? ' ★' : ''}
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>

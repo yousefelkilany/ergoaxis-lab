@@ -6,7 +6,7 @@ import type {
   DrillId,
   DrillRunState,
 } from '../types/ergo';
-import { DAILY_CIRCUIT_ORDER, DRILL_CATALOG } from '../utils/storage';
+import { ALL_DRILL_ORDER, DRILL_CATALOG } from '../utils/storage';
 import { DrillVisualGuide } from './DrillVisualGuide';
 
 interface ControlRailProps {
@@ -111,7 +111,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
               Exercise Module
             </label>
             <div className="grid grid-cols-1 gap-1.5">
-              {DAILY_CIRCUIT_ORDER.map((id) => {
+              {ALL_DRILL_ORDER.map((id) => {
                 const item = DRILL_CATALOG[id];
                 const active = config.drillId === id;
                 return (
@@ -120,7 +120,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                     type="button"
                     disabled={isLocked}
                     onClick={() => onSelectDrill(id)}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-between border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                    className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-between border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                       active
                         ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
                         : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
@@ -352,14 +352,14 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                       <strong className="text-[var(--ea-text)]">
                         Tempo ({config.speedFactor.toFixed(1)}x):
                       </strong>{' '}
-                      Controls drill pacing speed and per-trial timers across Path, Dexterity, Stability, Drag &amp; Lasso, and Scroll &amp; Thumb. Contributes directly toward Five-Axis Mastery %.
+                      Controls drill pacing speed, target velocity, cadence windows, and trial timers across all 8 drills. Contributes directly toward Calibration Mastery %.
                     </>
                   ) : (
                     <>
                       <strong className="text-[var(--ea-text)]">
                         Tightness ({config.precisionFactor.toFixed(1)}x):
                       </strong>{' '}
-                      Controls spatial margin—narrows path corridors, target diameters, dock bays, obstacle clearance, and Scroll bands. Pushing above 1.0x unlocks higher Five-Axis Mastery %.
+                      Controls spatial margin—narrows corridors, target rings, double-tap slip halos, slot notches, dock bays, and scroll bands. Pushing above 1.0x unlocks higher Calibration Mastery %.
                     </>
                   )}
                 </div>

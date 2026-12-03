@@ -130,6 +130,54 @@ function getScrollStepUnits(
   return smoothPx * unitsPerPx;
 }
 
+function getPursuitParams(
+  tier: number,
+  speedFactor: number,
+  precisionFactor: number
+): { zoneRadius: number; speedPxPerSec: number; windowMs: number } {
+  return {
+    zoneRadius: clamp((38 - tier * 2.1) / precisionFactor, 15, 44),
+    speedPxPerSec: clamp((125 + tier * 26) * speedFactor, 75, 520),
+    windowMs: clamp((2800 - tier * 80) / speedFactor, 1600, 3800),
+  };
+}
+
+function getDoubleTapParams(
+  tier: number,
+  speedFactor: number,
+  precisionFactor: number
+): {
+  radius: number;
+  maxInterTapDriftPx: number;
+  cadenceWindowMs: number;
+  maxAcquireTimeMs: number;
+} {
+  return {
+    radius: clamp((31 - tier * 1.6) / precisionFactor, 12, 36),
+    maxInterTapDriftPx: clamp((9 - tier * 0.48) / precisionFactor, 3.2, 11),
+    cadenceWindowMs: clamp((540 - tier * 18) / Math.sqrt(speedFactor), 280, 650),
+    maxAcquireTimeMs: clamp((3600 - tier * 150) / speedFactor, 1400, 5200),
+  };
+}
+
+function getMicroSlotParams(
+  tier: number,
+  speedFactor: number,
+  precisionFactor: number
+): {
+  tolerancePx: number;
+  chipRadius: number;
+  bumperGapPx: number;
+  maxTimeMs: number;
+} {
+  return {
+    tolerancePx: clamp((13 - tier * 0.75) / precisionFactor, 3.5, 16),
+    chipRadius: 15,
+    bumperGapPx: clamp((28 - tier * 1.1) / precisionFactor, 11, 34),
+    maxTimeMs: clamp((6200 - tier * 260) / speedFactor, 2200, 8800),
+  };
+}
+
 interface DrillCanvasProps {
   config: DrillConfig;
   runState: DrillRunState;
@@ -216,6 +264,51 @@ interface ScrollThumbState {
   maxTimeMs: number;
 }
 
+interface PursuitState {
+  pos: Point2D;
+  fromPt: Point2D;
+  toPt: Point2D;
+  segmentProgress: number;
+  segmentDist: number;
+  curveAmp: number;
+  zoneRadius: number;
+  windowElapsedMs: number;
+  windowOnFrames: number;
+  windowTotalFrames: number;
+  totalOnFrames: number;
+  totalFrames: number;
+}
+
+interface DoubleTapTarget {
+  x: number;
+  y: number;
+  radius: number;
+  spawnElapsedMs: number;
+  maxAcquireTimeMs: number;
+  cadenceWindowMs: number;
+  maxInterTapDriftPx: number;
+  firstTapPos: Point2D | null;
+  firstTapElapsedMs: number | null;
+}
+
+interface MicroSlotRound {
+  axis: 'horizontal' | 'vertical';
+  railCenter: number; // y for horizontal, x for vertical
+  railStart: number;
+  railEnd: number;
+  startOffset: number;
+  slotOffset: number;
+  bumperStart: number; // overshoot boundary past slot
+  bumperEnd: number;
+  handleOffset: number;
+  tolerancePx: number;
+  chipRadius: number;
+  dragging: boolean;
+  grabDelta: number;
+  spawnElapsedMs: number;
+  maxTimeMs: number;
+}
+
 export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   config,
   runState,
@@ -298,6 +391,17 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     // Scroll & Thumb drill state
     scrollState: null as ScrollThumbState | null,
     scrollRoundsDone: 0,
+
+    // Moving Target Pursuit drill state
+    pursuitState: null as PursuitState | null,
+
+    // Rapid Double-Tap drill state
+    doubleTapTarget: null as DoubleTapTarget | null,
+    lastDoubleTapPos: { x: 430, y: 270 },
+
+    // Fine UI Slotting drill state
+    microSlot: null as MicroSlotRound | null,
+    microSlotRoundsDone: 0,
   });
 
   // Reset engine whenever drill switches or run resets to idle/countdown
@@ -335,6 +439,10 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       s.dragRoundCount = 0;
       s.scrollState = null;
       s.scrollRoundsDone = 0;
+      s.pursuitState = null;
+      s.doubleTapTarget = null;
+      s.microSlot = null;
+      s.microSlotRoundsDone = 0;
 
       onLiveMetricsRef.current({
         accuracyPct: 100,
@@ -684,6 +792,198 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     };
   };
 
+  const pickPursuitWaypoint = (
+    fromPt: Point2D,
+    zoneRadius: number,
+    w: number,
+    h: number
+  ): Point2D => {
+    const bounds = getDragLassoBounds(w, h);
+    const usableW = Math.max(80, bounds.maxX - bounds.minX);
+    const usableH = Math.max(80, bounds.maxY - bounds.minY);
+    const minHop = Math.min(180, Math.min(usableW, usableH) * 0.48);
+
+    let best: Point2D = { x: (bounds.minX + bounds.maxX) * 0.5, y: (bounds.minY + bounds.maxY) * 0.5 };
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const cand = clampPointToBounds(
+        {
+          x: bounds.minX + Math.random() * usableW,
+          y: bounds.minY + Math.random() * usableH,
+        },
+        zoneRadius + 14,
+        bounds
+      );
+      best = cand;
+      if (distance(fromPt, cand) >= minHop) {
+        return cand;
+      }
+    }
+    return best;
+  };
+
+  const spawnPursuitState = (tier: number, w: number, h: number): PursuitState => {
+    const cfg = configRef.current;
+    const { zoneRadius } = getPursuitParams(tier, cfg.speedFactor, cfg.precisionFactor);
+    const bounds = getDragLassoBounds(w, h);
+    const startPt = clampPointToBounds(
+      { x: (bounds.minX + bounds.maxX) * 0.5, y: (bounds.minY + bounds.maxY) * 0.5 },
+      zoneRadius + 14,
+      bounds
+    );
+    const toPt = pickPursuitWaypoint(startPt, zoneRadius, w, h);
+    return {
+      pos: { ...startPt },
+      fromPt: startPt,
+      toPt,
+      segmentProgress: 0,
+      segmentDist: Math.max(80, distance(startPt, toPt)),
+      curveAmp: (Math.random() < 0.5 ? -1 : 1) * clamp(28 + tier * 3.5, 22, 62),
+      zoneRadius,
+      windowElapsedMs: 0,
+      windowOnFrames: 0,
+      windowTotalFrames: 0,
+      totalOnFrames: 0,
+      totalFrames: 0,
+    };
+  };
+
+  const spawnDoubleTapTarget = (
+    prevPos: Point2D,
+    tier: number,
+    w: number,
+    h: number,
+    elapsedMs: number
+  ): DoubleTapTarget => {
+    const cfg = configRef.current;
+    const params = getDoubleTapParams(tier, cfg.speedFactor, cfg.precisionFactor);
+    const bounds = getDragLassoBounds(w, h);
+    const usableW = Math.max(60, bounds.maxX - bounds.minX);
+    const usableH = Math.max(60, bounds.maxY - bounds.minY);
+    const minDist = clamp(100 + tier * 14, 90, Math.min(usableW, usableH) * 0.62);
+
+    let candidate: Point2D = clampPointToBounds(
+      { x: w * 0.5, y: h * 0.5 },
+      params.radius + 16,
+      bounds
+    );
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const pt = clampPointToBounds(
+        {
+          x: bounds.minX + Math.random() * usableW,
+          y: bounds.minY + Math.random() * usableH,
+        },
+        params.radius + 16,
+        bounds
+      );
+      candidate = pt;
+      if (distance(prevPos, pt) >= minDist) {
+        break;
+      }
+    }
+
+    return {
+      x: candidate.x,
+      y: candidate.y,
+      radius: params.radius,
+      spawnElapsedMs: elapsedMs,
+      maxAcquireTimeMs: params.maxAcquireTimeMs,
+      cadenceWindowMs: params.cadenceWindowMs,
+      maxInterTapDriftPx: params.maxInterTapDriftPx,
+      firstTapPos: null,
+      firstTapElapsedMs: null,
+    };
+  };
+
+  const spawnMicroSlotRound = (
+    roundIdx: number,
+    tier: number,
+    w: number,
+    h: number,
+    elapsedMs: number
+  ): MicroSlotRound => {
+    const cfg = configRef.current;
+    const { tolerancePx, chipRadius, bumperGapPx, maxTimeMs } = getMicroSlotParams(
+      tier,
+      cfg.speedFactor,
+      cfg.precisionFactor
+    );
+    const bounds = getDragLassoBounds(w, h);
+    const axis: 'horizontal' | 'vertical' = roundIdx % 2 === 0 ? 'horizontal' : 'vertical';
+
+    const usableSpan =
+      axis === 'horizontal'
+        ? Math.max(180, bounds.maxX - bounds.minX - 48)
+        : Math.max(160, bounds.maxY - bounds.minY - 36);
+
+    const railStart =
+      axis === 'horizontal'
+        ? bounds.minX + 24 + chipRadius
+        : bounds.minY + 18 + chipRadius;
+    const railEnd =
+      axis === 'horizontal'
+        ? Math.max(railStart + 140, bounds.maxX - 24 - chipRadius)
+        : Math.max(railStart + 130, bounds.maxY - 18 - chipRadius);
+    const railLen = railEnd - railStart;
+
+    const railCenter =
+      axis === 'horizontal'
+        ? clamp(
+            bounds.minY + 48 + Math.random() * Math.max(20, bounds.maxY - bounds.minY - 96),
+            bounds.minY + 42,
+            bounds.maxY - 42
+          )
+        : clamp(
+            bounds.minX + 68 + Math.random() * Math.max(20, bounds.maxX - bounds.minX - 136),
+            bounds.minX + 64,
+            bounds.maxX - 64
+          );
+
+    const leftToRight = roundIdx % 4 < 2;
+    const bumperWidth = Math.max(22, Math.min(38, usableSpan * 0.08));
+    const slotMarginFromEnd = tolerancePx + bumperGapPx + bumperWidth + 10;
+    const minStartToSlot = Math.max(95, railLen * 0.42);
+
+    const startOffset = leftToRight
+      ? railStart + 14
+      : railEnd - 14;
+
+    const rawSlotOffset = leftToRight
+      ? clamp(
+          railStart + minStartToSlot + Math.random() * Math.max(12, railLen - minStartToSlot - slotMarginFromEnd),
+          railStart + 80,
+          railEnd - slotMarginFromEnd
+        )
+      : clamp(
+          railEnd - minStartToSlot - Math.random() * Math.max(12, railLen - minStartToSlot - slotMarginFromEnd),
+          railStart + slotMarginFromEnd,
+          railEnd - 80
+        );
+
+    const dir = leftToRight ? 1 : -1;
+    const b1 = rawSlotOffset + dir * (tolerancePx + bumperGapPx);
+    const b2 = clamp(b1 + dir * bumperWidth, railStart - 8, railEnd + 8);
+    const bumperStart = Math.min(b1, b2);
+    const bumperEnd = Math.max(b1, b2);
+
+    return {
+      axis,
+      railCenter,
+      railStart,
+      railEnd,
+      startOffset,
+      slotOffset: rawSlotOffset,
+      bumperStart,
+      bumperEnd,
+      handleOffset: startOffset,
+      tolerancePx,
+      chipRadius,
+      dragging: false,
+      grabDelta: 0,
+      spawnElapsedMs: elapsedMs,
+      maxTimeMs,
+    };
+  };
+
   // Sync high-DPI canvas dimensions without ResizeObserver to avoid layout feedback loops
   const syncCanvasSize = () => {
     const container = containerRef.current;
@@ -830,6 +1130,10 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       if (cfg.drillId === 'path') {
         accuracyPct =
           s.pathTotalFrames > 0 ? (s.pathOnFrames / s.pathTotalFrames) * 100 : 0;
+      } else if (cfg.drillId === 'pursuit') {
+        const totalFrames = s.pursuitState?.totalFrames ?? 0;
+        const onFrames = s.pursuitState?.totalOnFrames ?? 0;
+        accuracyPct = totalFrames > 0 ? (onFrames / totalFrames) * 100 : 0;
       } else {
         const total = s.hits + s.misses;
         accuracyPct = total > 0 ? (s.hits / total) * 100 : 0;
@@ -839,12 +1143,16 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       const passed =
         cfg.drillId === 'path'
           ? s.pathTotalFrames >= 60 && accuracyPct >= 55
+          : cfg.drillId === 'pursuit'
+          ? (s.pursuitState?.totalFrames ?? 0) >= 60 && accuracyPct >= 55
           : s.hits >= minHits && accuracyPct >= 50;
 
       let finalTier = s.liveTier;
       if (!passed) {
         const zeroAttempt =
-          cfg.drillId === 'path' ? accuracyPct < 20 : s.hits === 0;
+          cfg.drillId === 'path' || cfg.drillId === 'pursuit'
+            ? accuracyPct < 20
+            : s.hits === 0;
         const maxAllowedTier = Math.max(1, cfg.tier - (zeroAttempt ? 2 : 1));
         finalTier = clamp(Math.min(s.liveTier, maxAllowedTier), 1, MAX_TIER);
       }
@@ -856,7 +1164,12 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           : (s.hits / activeSec) * (1 + finalTier * 0.25);
 
       const tierMult = 1 + (finalTier - 1) * 0.12;
-      const hasScoringAction = cfg.drillId === 'path' ? s.pathOnFrames > 0 : s.hits > 0;
+      const hasScoringAction =
+        cfg.drillId === 'path'
+          ? s.pathOnFrames > 0
+          : cfg.drillId === 'pursuit'
+          ? (s.pursuitState?.totalOnFrames ?? 0) > 0
+          : s.hits > 0;
       const score = hasScoringAction
         ? Math.round((accuracyPct * 8 + s.hits * 45 + s.bestStreak * 20) * tierMult)
         : 0;
@@ -1117,6 +1430,165 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
               s.elapsedMs
             );
           }
+        } else if (cfg.drillId === 'pursuit') {
+          if (!s.pursuitState) {
+            s.pursuitState = spawnPursuitState(s.liveTier, s.width, s.height);
+          } else {
+            const ps = s.pursuitState;
+            const params = getPursuitParams(
+              s.liveTier,
+              cfg.speedFactor,
+              cfg.precisionFactor
+            );
+            ps.zoneRadius = params.zoneRadius;
+            ps.segmentProgress +=
+              (params.speedPxPerSec * (dt / 1000)) / Math.max(40, ps.segmentDist);
+
+            if (ps.segmentProgress >= 1) {
+              ps.fromPt = { ...ps.toPt };
+              ps.toPt = pickPursuitWaypoint(ps.fromPt, ps.zoneRadius, s.width, s.height);
+              ps.segmentProgress = 0;
+              ps.segmentDist = Math.max(60, distance(ps.fromPt, ps.toPt));
+              ps.curveAmp =
+                (Math.random() < 0.5 ? -1 : 1) * clamp(28 + s.liveTier * 3.5, 22, 62);
+            }
+
+            // Smooth cosine-eased waypoint motion with gentle perpendicular arc, strictly bounded
+            const easeT = 0.5 - 0.5 * Math.cos(ps.segmentProgress * Math.PI);
+            const dx = ps.toPt.x - ps.fromPt.x;
+            const dy = ps.toPt.y - ps.fromPt.y;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const nx = -dy / len;
+            const ny = dx / len;
+            const arcOffset = Math.sin(ps.segmentProgress * Math.PI) * ps.curveAmp;
+
+            const bounds = getDragLassoBounds(s.width, s.height);
+            ps.pos = clampPointToBounds(
+              {
+                x: ps.fromPt.x + dx * easeT + nx * arcOffset,
+                y: ps.fromPt.y + dy * easeT + ny * arcOffset,
+              },
+              ps.zoneRadius + 12,
+              bounds
+            );
+
+            ps.windowElapsedMs += dt;
+            if (ps.windowElapsedMs >= params.windowMs) {
+              const winAcc =
+                ps.windowTotalFrames > 0 ? ps.windowOnFrames / ps.windowTotalFrames : 0;
+              if (winAcc >= 0.72) {
+                s.hits += 1;
+                s.streak += 1;
+                s.bestStreak = Math.max(s.bestStreak, s.streak);
+                if (cfg.adaptiveMode) {
+                  s.liveTier = clamp(
+                    s.liveTier + (s.streak >= 2 ? 0.35 : 0.25),
+                    1,
+                    MAX_TIER
+                  );
+                }
+                s.feedbacks.push({
+                  x: ps.pos.x,
+                  y: clamp(ps.pos.y - ps.zoneRadius - 8, 28, s.height - 28),
+                  text: `Lock ${Math.round(winAcc * 100)}%`,
+                  color: themeRef.current.ok,
+                  createdAt: now,
+                });
+              } else {
+                s.misses += 1;
+                s.streak = 0;
+                if (cfg.adaptiveMode) {
+                  s.liveTier = clamp(
+                    s.liveTier - (winAcc < 0.4 ? 0.55 : 0.35),
+                    1,
+                    MAX_TIER
+                  );
+                }
+                s.feedbacks.push({
+                  x: ps.pos.x,
+                  y: clamp(ps.pos.y - ps.zoneRadius - 8, 28, s.height - 28),
+                  text: `Drift ${Math.round(winAcc * 100)}%`,
+                  color: themeRef.current.warn,
+                  createdAt: now,
+                });
+              }
+              ps.windowElapsedMs = 0;
+              ps.windowOnFrames = 0;
+              ps.windowTotalFrames = 0;
+            }
+          }
+        } else if (cfg.drillId === 'double_tap') {
+          if (!s.doubleTapTarget) {
+            s.doubleTapTarget = spawnDoubleTapTarget(
+              s.cursor,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
+          } else {
+            const dtTgt = s.doubleTapTarget;
+            const cadenceExpired =
+              dtTgt.firstTapElapsedMs !== null &&
+              s.elapsedMs - dtTgt.firstTapElapsedMs > dtTgt.cadenceWindowMs;
+            const acquireExpired =
+              dtTgt.firstTapElapsedMs === null &&
+              s.elapsedMs - dtTgt.spawnElapsedMs >= dtTgt.maxAcquireTimeMs;
+
+            if (cadenceExpired || acquireExpired) {
+              s.misses += 1;
+              s.streak = 0;
+              if (cfg.adaptiveMode) {
+                s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+              }
+              s.feedbacks.push({
+                x: dtTgt.x,
+                y: clamp(dtTgt.y - dtTgt.radius - 10, 28, s.height - 28),
+                text: cadenceExpired ? 'Cadence Slow' : 'Timeout',
+                color: themeRef.current.warn,
+                createdAt: now,
+              });
+              s.lastDoubleTapPos = { x: dtTgt.x, y: dtTgt.y };
+              s.doubleTapTarget = spawnDoubleTapTarget(
+                s.lastDoubleTapPos,
+                s.liveTier,
+                s.width,
+                s.height,
+                s.elapsedMs
+              );
+            }
+          }
+        } else if (cfg.drillId === 'micro_slot') {
+          if (!s.microSlot) {
+            s.microSlot = spawnMicroSlotRound(
+              s.microSlotRoundsDone,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
+          } else if (s.elapsedMs - s.microSlot.spawnElapsedMs >= s.microSlot.maxTimeMs) {
+            s.misses += 1;
+            s.streak = 0;
+            if (cfg.adaptiveMode) {
+              s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+            }
+            s.feedbacks.push({
+              x: s.width * 0.5,
+              y: 56,
+              text: 'Slot Timeout',
+              color: themeRef.current.warn,
+              createdAt: now,
+            });
+            s.microSlotRoundsDone += 1;
+            s.microSlot = spawnMicroSlotRound(
+              s.microSlotRoundsDone,
+              s.liveTier,
+              s.width,
+              s.height,
+              s.elapsedMs
+            );
+          }
         }
 
         // Velocity calculation
@@ -1218,38 +1690,72 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
               : s.scrollState.confirmAction === 'thumb'
               ? 'Thumb Btn / Space'
               : 'Space / Click';
+        } else if (cfg.drillId === 'pursuit' && s.pursuitState) {
+          const ps = s.pursuitState;
+          const d = distance(s.cursor, ps.pos);
+          ps.totalFrames += 1;
+          ps.windowTotalFrames += 1;
+          if (d <= ps.zoneRadius) {
+            ps.totalOnFrames += 1;
+            ps.windowOnFrames += 1;
+            currentTone = d > ps.zoneRadius * 0.72 ? 'drifting' : 'nominal';
+            statusLabel = d <= ps.zoneRadius * 0.4 ? 'Core Lock' : 'Tracking';
+          } else {
+            currentTone = 'critical';
+            statusLabel = 'Off Target';
+          }
+          s.driftSamples.push(d);
+          if (s.driftSamples.length > 300) s.driftSamples.shift();
+          subMetricLabel = 'Lock Zone';
+          subMetricValue = `${Math.round(ps.zoneRadius * 2)} px`;
+        } else if (cfg.drillId === 'double_tap' && s.doubleTapTarget) {
+          const tgt = s.doubleTapTarget;
+          const d = distance(s.cursor, tgt);
+          currentTone = d <= tgt.radius ? 'nominal' : 'drifting';
+          statusLabel = tgt.firstTapPos ? 'Tap 2 Rapidly' : 'Double-Tap Ring';
+          subMetricLabel = 'Max Slip';
+          subMetricValue = `${tgt.maxInterTapDriftPx.toFixed(1)} px`;
+        } else if (cfg.drillId === 'micro_slot' && s.microSlot) {
+          const ms = s.microSlot;
+          const slotErr = Math.abs(ms.handleOffset - ms.slotOffset);
+          const aligned = slotErr <= ms.tolerancePx;
+          currentTone = aligned ? 'nominal' : ms.dragging ? 'drifting' : 'nominal';
+          statusLabel = aligned
+            ? 'Aligned — Release'
+            : ms.dragging
+            ? `Offset ${slotErr.toFixed(1)}px`
+            : 'Nudge Handle to Notch';
+          subMetricLabel = 'Notch Width';
+          subMetricValue = `±${ms.tolerancePx.toFixed(1)} px`;
         }
 
         s.trail.push({ x: s.cursor.x, y: s.cursor.y, t: now, tone: currentTone });
         s.trail = s.trail.filter((pt) => now - pt.t < 420);
         s.feedbacks = s.feedbacks.filter((fb) => now - fb.createdAt < 950);
 
+        const computeLiveAccuracy = () => {
+          if (cfg.drillId === 'path') {
+            return s.pathTotalFrames > 0 ? (s.pathOnFrames / s.pathTotalFrames) * 100 : 100;
+          }
+          if (cfg.drillId === 'pursuit') {
+            const total = s.pursuitState?.totalFrames ?? 0;
+            const on = s.pursuitState?.totalOnFrames ?? 0;
+            return total > 0 ? (on / total) * 100 : 100;
+          }
+          return s.hits + s.misses > 0 ? (s.hits / (s.hits + s.misses)) * 100 : 100;
+        };
+
         // Sparkline sampling every 500ms
         if (now - s.lastSparkSampleMs >= 500) {
           s.lastSparkSampleMs = now;
-          const accNow =
-            cfg.drillId === 'path'
-              ? s.pathTotalFrames > 0
-                ? (s.pathOnFrames / s.pathTotalFrames) * 100
-                : 100
-              : s.hits + s.misses > 0
-              ? (s.hits / (s.hits + s.misses)) * 100
-              : 100;
-          s.sparkline.push(Math.round(accNow));
+          s.sparkline.push(Math.round(computeLiveAccuracy()));
           if (s.sparkline.length > 32) s.sparkline.shift();
         }
 
         // Emit HUD telemetry at ~10Hz
         if (now - s.lastHudEmit >= 100) {
           s.lastHudEmit = now;
-          const accuracyPct =
-            cfg.drillId === 'path'
-              ? s.pathTotalFrames > 0
-                ? (s.pathOnFrames / s.pathTotalFrames) * 100
-                : 100
-              : s.hits + s.misses > 0
-              ? (s.hits / (s.hits + s.misses)) * 100
-              : 100;
+          const accuracyPct = computeLiveAccuracy();
           const avgSpeed =
             s.speedSamples.length > 0
               ? s.speedSamples.reduce((a, b) => a + b, 0) / s.speedSamples.length
@@ -1788,6 +2294,379 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
         ctx.fillRect(centerX - barW * 0.5, 34, barW * remainRatio, 4);
       }
       ctx.restore();
+    } else if (cfg.drillId === 'pursuit') {
+      const params = getPursuitParams(s.liveTier, cfg.speedFactor, cfg.precisionFactor);
+      const ps =
+        s.pursuitState ??
+        ({
+          pos: { x: w * 0.5, y: h * 0.5 },
+          fromPt: { x: w * 0.3, y: h * 0.5 },
+          toPt: { x: w * 0.72, y: h * 0.42 },
+          segmentProgress: 0.4,
+          segmentDist: 280,
+          curveAmp: 36,
+          zoneRadius: params.zoneRadius,
+          windowElapsedMs: 0,
+          windowOnFrames: 0,
+          windowTotalFrames: 0,
+          totalOnFrames: 0,
+          totalFrames: 0,
+        } as PursuitState);
+
+      const distToTarget = distance(s.cursor, ps.pos);
+      const isLocked = state === 'running' && distToTarget <= ps.zoneRadius;
+      const winRemain = clamp(1 - ps.windowElapsedMs / params.windowMs, 0, 1);
+
+      ctx.save();
+      // Subtle upcoming waypoint trajectory cue
+      ctx.strokeStyle = t.previewStroke;
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ps.pos.x, ps.pos.y);
+      ctx.lineTo(ps.toPt.x, ps.toPt.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Waypoint pin
+      ctx.fillStyle = t.previewFill;
+      ctx.strokeStyle = t.previewStroke;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(ps.toPt.x, ps.toPt.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tether line when cursor drifts outside lock zone during active run
+      if (state === 'running' && !isLocked) {
+        ctx.strokeStyle = t.warn;
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(s.cursor.x, s.cursor.y);
+        ctx.lineTo(ps.pos.x, ps.pos.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Window timer arc around pursuit orb
+      if (state === 'running') {
+        ctx.strokeStyle = isLocked ? t.ok : t.accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(
+          ps.pos.x,
+          ps.pos.y,
+          ps.zoneRadius + 6,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * winRemain
+        );
+        ctx.stroke();
+      }
+
+      // Pursuit lock zone
+      ctx.fillStyle = isLocked ? t.okSoftRgba : t.accentSoftRgba;
+      ctx.strokeStyle = isLocked ? t.ok : t.accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ps.pos.x, ps.pos.y, ps.zoneRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner core
+      ctx.fillStyle = isLocked ? t.ok : t.accent;
+      ctx.beginPath();
+      ctx.arc(ps.pos.x, ps.pos.y, Math.max(4, ps.zoneRadius * 0.24), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isLocked ? t.ok : t.textSecondary;
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        isLocked ? 'TRACK LOCKED' : 'HOLD CURSOR IN ORB',
+        ps.pos.x,
+        clamp(ps.pos.y - ps.zoneRadius - 12, 24, h - 24)
+      );
+      ctx.restore();
+    } else if (cfg.drillId === 'double_tap') {
+      const params = getDoubleTapParams(s.liveTier, cfg.speedFactor, cfg.precisionFactor);
+      const tgt = s.doubleTapTarget ?? {
+        x: w * 0.5,
+        y: h * 0.5,
+        radius: params.radius,
+        spawnElapsedMs: 0,
+        maxAcquireTimeMs: params.maxAcquireTimeMs,
+        cadenceWindowMs: params.cadenceWindowMs,
+        maxInterTapDriftPx: params.maxInterTapDriftPx,
+        firstTapPos: null,
+        firstTapElapsedMs: null,
+      };
+      const awaitingSecond = tgt.firstTapPos !== null && tgt.firstTapElapsedMs !== null;
+      const remainRatio =
+        state !== 'running'
+          ? 0.85
+          : awaitingSecond
+          ? clamp(
+              1 - (s.elapsedMs - (tgt.firstTapElapsedMs ?? 0)) / tgt.cadenceWindowMs,
+              0,
+              1
+            )
+          : clamp(1 - (s.elapsedMs - tgt.spawnElapsedMs) / tgt.maxAcquireTimeMs, 0, 1);
+
+      ctx.save();
+      const ringColor = awaitingSecond
+        ? remainRatio < 0.35
+          ? t.warn
+          : t.ok
+        : remainRatio < 0.3
+        ? t.warn
+        : t.accent;
+
+      // Countdown outer ring
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(
+        tgt.x,
+        tgt.y,
+        tgt.radius + 7,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * remainRatio
+      );
+      ctx.stroke();
+
+      // Target body
+      ctx.fillStyle = awaitingSecond ? t.okSoftRgba : t.accentSoftRgba;
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tgt.x, tgt.y, tgt.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Allowed slip halo centered on Tap 1 when awaiting Tap 2
+      if (awaitingSecond && tgt.firstTapPos) {
+        ctx.strokeStyle = t.ok;
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(
+          tgt.firstTapPos.x,
+          tgt.firstTapPos.y,
+          tgt.maxInterTapDriftPx,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = t.ok;
+        ctx.beginPath();
+        ctx.arc(tgt.firstTapPos.x, tgt.firstTapPos.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = t.accent;
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(tgt.x, tgt.y, Math.min(tgt.radius * 0.6, tgt.maxInterTapDriftPx), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.fillStyle = ringColor;
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        awaitingSecond ? 'TAP 2 NOW' : 'DOUBLE-TAP',
+        tgt.x,
+        clamp(tgt.y - tgt.radius - 14, 24, h - 24)
+      );
+      ctx.restore();
+    } else if (cfg.drillId === 'micro_slot') {
+      const bounds = getDragLassoBounds(w, h);
+      const ms =
+        s.microSlot ??
+        ({
+          axis: 'horizontal',
+          railCenter: h * 0.5,
+          railStart: bounds.minX + 36,
+          railEnd: bounds.maxX - 36,
+          startOffset: bounds.minX + 54,
+          slotOffset: w * 0.66,
+          bumperStart: w * 0.66 + 28,
+          bumperEnd: w * 0.66 + 60,
+          handleOffset: bounds.minX + 54,
+          tolerancePx: 9,
+          chipRadius: 15,
+          dragging: false,
+          grabDelta: 0,
+          spawnElapsedMs: 0,
+          maxTimeMs: 5600,
+        } as MicroSlotRound);
+
+      const remainMs = Math.max(0, ms.maxTimeMs - (s.elapsedMs - ms.spawnElapsedMs));
+      const remainRatio = state === 'running' ? clamp(remainMs / ms.maxTimeMs, 0, 1) : 1;
+      const errPx = Math.abs(ms.handleOffset - ms.slotOffset);
+      const aligned = errPx <= ms.tolerancePx;
+
+      ctx.save();
+      if (state === 'running') {
+        const barW = 180;
+        const barX = w * 0.5 - barW * 0.5;
+        ctx.fillStyle = t.corridorInner;
+        ctx.fillRect(barX, 18, barW, 5);
+        ctx.fillStyle = remainRatio < 0.3 ? t.warn : t.accent;
+        ctx.fillRect(barX, 18, barW * remainRatio, 5);
+        ctx.fillStyle = remainRatio < 0.3 ? t.warn : t.textSecondary;
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `FINE SLOTTING · ${(remainMs / 1000).toFixed(1)}s`,
+          w * 0.5,
+          36
+        );
+      }
+
+      const trackThick = 28;
+      if (ms.axis === 'horizontal') {
+        const y = ms.railCenter;
+        // Guide rail
+        ctx.fillStyle = t.corridorInner;
+        ctx.strokeStyle = t.corridorOuter;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(
+          ms.railStart,
+          y - trackThick * 0.5,
+          ms.railEnd - ms.railStart,
+          trackThick
+        );
+        ctx.strokeRect(
+          ms.railStart,
+          y - trackThick * 0.5,
+          ms.railEnd - ms.railStart,
+          trackThick
+        );
+
+        // Overshoot red bumper zone
+        ctx.fillStyle = t.warnSoftRgba;
+        ctx.strokeStyle = t.err;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(
+          ms.bumperStart,
+          y - trackThick * 0.5,
+          ms.bumperEnd - ms.bumperStart,
+          trackThick
+        );
+        ctx.strokeRect(
+          ms.bumperStart,
+          y - trackThick * 0.5,
+          ms.bumperEnd - ms.bumperStart,
+          trackThick
+        );
+
+        // Target slot notch
+        const notchW = ms.tolerancePx * 2 + ms.chipRadius * 2;
+        ctx.fillStyle = aligned ? t.okSoftRgba : t.accentSoftRgba;
+        ctx.strokeStyle = aligned ? t.ok : t.accent;
+        ctx.lineWidth = 2;
+        ctx.fillRect(ms.slotOffset - notchW * 0.5, y - 24, notchW, 48);
+        ctx.strokeRect(ms.slotOffset - notchW * 0.5, y - 24, notchW, 48);
+
+        // Center notch hairline
+        ctx.strokeStyle = aligned ? t.ok : t.accent;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ms.slotOffset, y - 28);
+        ctx.lineTo(ms.slotOffset, y + 28);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = aligned ? t.ok : t.textSecondary;
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          aligned ? 'ALIGNED · RELEASE' : `NOTCH ±${ms.tolerancePx.toFixed(1)}px`,
+          ms.slotOffset,
+          y - 34
+        );
+
+        // Draggable Handle Chip
+        ctx.fillStyle = aligned ? t.ok : ms.dragging ? t.accentHover : t.accent;
+        ctx.beginPath();
+        ctx.arc(ms.handleOffset, y, ms.chipRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = t.accentFg;
+        ctx.fillRect(ms.handleOffset - 1.5, y - 7, 3, 14);
+      } else {
+        const x = ms.railCenter;
+        ctx.fillStyle = t.corridorInner;
+        ctx.strokeStyle = t.corridorOuter;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(
+          x - trackThick * 0.5,
+          ms.railStart,
+          trackThick,
+          ms.railEnd - ms.railStart
+        );
+        ctx.strokeRect(
+          x - trackThick * 0.5,
+          ms.railStart,
+          trackThick,
+          ms.railEnd - ms.railStart
+        );
+
+        // Overshoot bumper
+        ctx.fillStyle = t.warnSoftRgba;
+        ctx.strokeStyle = t.err;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(
+          x - trackThick * 0.5,
+          ms.bumperStart,
+          trackThick,
+          ms.bumperEnd - ms.bumperStart
+        );
+        ctx.strokeRect(
+          x - trackThick * 0.5,
+          ms.bumperStart,
+          trackThick,
+          ms.bumperEnd - ms.bumperStart
+        );
+
+        // Target slot notch
+        const notchH = ms.tolerancePx * 2 + ms.chipRadius * 2;
+        ctx.fillStyle = aligned ? t.okSoftRgba : t.accentSoftRgba;
+        ctx.strokeStyle = aligned ? t.ok : t.accent;
+        ctx.lineWidth = 2;
+        ctx.fillRect(x - 24, ms.slotOffset - notchH * 0.5, 48, notchH);
+        ctx.strokeRect(x - 24, ms.slotOffset - notchH * 0.5, 48, notchH);
+
+        ctx.strokeStyle = aligned ? t.ok : t.accent;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x - 28, ms.slotOffset);
+        ctx.lineTo(x + 28, ms.slotOffset);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = aligned ? t.ok : t.textSecondary;
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.textAlign = x > w * 0.65 ? 'right' : 'left';
+        const labelX = x > w * 0.65 ? x - 34 : x + 34;
+        ctx.fillText(
+          aligned ? 'ALIGNED · RELEASE' : `NOTCH ±${ms.tolerancePx.toFixed(1)}px`,
+          labelX,
+          ms.slotOffset + 4
+        );
+
+        ctx.fillStyle = aligned ? t.ok : ms.dragging ? t.accentHover : t.accent;
+        ctx.beginPath();
+        ctx.arc(x, ms.handleOffset, ms.chipRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = t.accentFg;
+        ctx.fillRect(x - 7, ms.handleOffset - 1.5, 14, 3);
+      }
+      ctx.restore();
     }
 
     // Cursor Trail (active during running)
@@ -1930,6 +2809,37 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           pts.push(clampedPt);
         }
       }
+    } else if (cfg.drillId === 'micro_slot' && s.microSlot && s.microSlot.dragging) {
+      const ms = s.microSlot;
+      const rawCoord = ms.axis === 'horizontal' ? pt.x : pt.y;
+      const nextOffset = clamp(rawCoord - ms.grabDelta, ms.railStart, ms.railEnd);
+      ms.handleOffset = nextOffset;
+
+      const hitBumper =
+        nextOffset >= ms.bumperStart - ms.chipRadius * 0.25 &&
+        nextOffset <= ms.bumperEnd + ms.chipRadius * 0.25;
+      if (hitBumper) {
+        ms.dragging = false;
+        ms.handleOffset = ms.startOffset;
+        s.misses += 1;
+        s.streak = 0;
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          const updated = getMicroSlotParams(
+            s.liveTier,
+            cfg.speedFactor,
+            cfg.precisionFactor
+          );
+          ms.tolerancePx = updated.tolerancePx;
+        }
+        s.feedbacks.push({
+          x: ms.axis === 'horizontal' ? nextOffset : ms.railCenter,
+          y: ms.axis === 'horizontal' ? ms.railCenter : nextOffset,
+          text: 'Overshoot Bumper',
+          color: themeRef.current.err,
+          createdAt: performance.now(),
+        });
+      }
     }
   };
 
@@ -2046,6 +2956,95 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       if (validButton) {
         e.preventDefault();
         evaluateScrollConfirm(s, st, false);
+      }
+    } else if (cfg.drillId === 'double_tap' && s.doubleTapTarget) {
+      if (e.button !== 0) return;
+      const tgt = s.doubleTapTarget;
+      const distToCenter = distance(pt, tgt);
+
+      if (tgt.firstTapPos === null) {
+        if (distToCenter <= tgt.radius + 2) {
+          tgt.firstTapPos = pt;
+          tgt.firstTapElapsedMs = s.elapsedMs;
+        } else {
+          s.misses += 1;
+          s.streak = 0;
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier - 0.4, 1, MAX_TIER);
+            const nextParams = getDoubleTapParams(
+              s.liveTier,
+              cfg.speedFactor,
+              cfg.precisionFactor
+            );
+            tgt.radius = nextParams.radius;
+            tgt.maxInterTapDriftPx = nextParams.maxInterTapDriftPx;
+            tgt.cadenceWindowMs = nextParams.cadenceWindowMs;
+          }
+          s.feedbacks.push({
+            x: pt.x,
+            y: pt.y,
+            text: 'Missed Ring',
+            color: themeRef.current.err,
+            createdAt: now,
+          });
+        }
+      } else {
+        const tapDrift = distance(tgt.firstTapPos, pt);
+        s.driftSamples.push(tapDrift);
+        const inside = distToCenter <= tgt.radius + 2;
+
+        if (inside && tapDrift <= tgt.maxInterTapDriftPx) {
+          s.hits += 1;
+          s.streak += 1;
+          s.bestStreak = Math.max(s.bestStreak, s.streak);
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier + (s.streak >= 3 ? 0.3 : 0.2), 1, MAX_TIER);
+          }
+          s.feedbacks.push({
+            x: tgt.x,
+            y: clamp(tgt.y - tgt.radius - 10, 28, s.height - 28),
+            text: `Double Lock (${tapDrift.toFixed(1)}px)`,
+            color: tapDrift <= 2.5 ? themeRef.current.ok : themeRef.current.accent,
+            createdAt: now,
+            vectorFrom: tgt.firstTapPos,
+            vectorTo: pt,
+          });
+        } else {
+          s.misses += 1;
+          s.streak = 0;
+          if (cfg.adaptiveMode) {
+            s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          }
+          s.feedbacks.push({
+            x: tgt.x,
+            y: clamp(tgt.y - tgt.radius - 10, 28, s.height - 28),
+            text: inside ? `Tap Slip ${tapDrift.toFixed(1)}px` : 'Tap 2 Off Ring',
+            color: themeRef.current.err,
+            createdAt: now,
+            vectorFrom: tgt.firstTapPos,
+            vectorTo: pt,
+          });
+        }
+
+        s.lastDoubleTapPos = { x: tgt.x, y: tgt.y };
+        s.doubleTapTarget = spawnDoubleTapTarget(
+          s.lastDoubleTapPos,
+          s.liveTier,
+          s.width,
+          s.height,
+          s.elapsedMs
+        );
+      }
+    } else if (cfg.drillId === 'micro_slot' && s.microSlot) {
+      if (e.button !== 0) return;
+      const ms = s.microSlot;
+      const handlePt: Point2D =
+        ms.axis === 'horizontal'
+          ? { x: ms.handleOffset, y: ms.railCenter }
+          : { x: ms.railCenter, y: ms.handleOffset };
+      if (distance(pt, handlePt) <= ms.chipRadius + 12) {
+        ms.dragging = true;
+        ms.grabDelta = (ms.axis === 'horizontal' ? pt.x : pt.y) - ms.handleOffset;
       }
     }
   };
@@ -2254,6 +3253,55 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             createdAt: now,
           });
         }
+      }
+    } else if (cfg.drillId === 'micro_slot' && s.microSlot && s.microSlot.dragging) {
+      const ms = s.microSlot;
+      ms.dragging = false;
+      const errPx = Math.abs(ms.handleOffset - ms.slotOffset);
+      s.driftSamples.push(errPx);
+
+      if (errPx <= ms.tolerancePx) {
+        s.hits += 1;
+        s.streak += 1;
+        s.bestStreak = Math.max(s.bestStreak, s.streak);
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier + (s.streak >= 2 ? 0.35 : 0.25), 1, MAX_TIER);
+        }
+        s.feedbacks.push({
+          x: ms.axis === 'horizontal' ? ms.slotOffset : ms.railCenter,
+          y: ms.axis === 'horizontal' ? ms.railCenter - 26 : ms.slotOffset,
+          text: `Slotted (${errPx.toFixed(1)}px)`,
+          color: themeRef.current.ok,
+          createdAt: now,
+        });
+        s.microSlotRoundsDone += 1;
+        s.microSlot = spawnMicroSlotRound(
+          s.microSlotRoundsDone,
+          s.liveTier,
+          s.width,
+          s.height,
+          s.elapsedMs
+        );
+      } else {
+        s.misses += 1;
+        s.streak = 0;
+        ms.handleOffset = ms.startOffset;
+        if (cfg.adaptiveMode) {
+          s.liveTier = clamp(s.liveTier - 0.45, 1, MAX_TIER);
+          const updated = getMicroSlotParams(
+            s.liveTier,
+            cfg.speedFactor,
+            cfg.precisionFactor
+          );
+          ms.tolerancePx = updated.tolerancePx;
+        }
+        s.feedbacks.push({
+          x: ms.axis === 'horizontal' ? ms.slotOffset : ms.railCenter,
+          y: ms.axis === 'horizontal' ? ms.railCenter - 26 : ms.slotOffset,
+          text: `Off Notch (${errPx.toFixed(1)}px)`,
+          color: themeRef.current.warn,
+          createdAt: now,
+        });
       }
     }
   };

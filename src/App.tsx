@@ -21,11 +21,12 @@ import type {
 } from './types/ergo';
 import {
   createDefaultStorage,
-  DAILY_CIRCUIT_ORDER,
   DRILL_CATALOG,
   loadLabStorage,
   recordSessionResult,
+  sanitizeSelectedRadarAxes,
   saveLabStorage,
+  selectSmartDailyCircuitDrills,
 } from './utils/storage';
 import {
   applyThemeToDocument,
@@ -58,8 +59,8 @@ const INITIAL_METRICS: LiveMetrics = {
   subMetricValue: 'Standby',
 };
 
-function buildInitialStages(): DailyCircuitStage[] {
-  return DAILY_CIRCUIT_ORDER.map((id, idx) => ({
+function buildInitialStages(storage: LabStorage): DailyCircuitStage[] {
+  return selectSmartDailyCircuitDrills(storage).map((id, idx) => ({
     stageIndex: idx,
     drillId: id,
     durationSec: DRILL_CATALOG[id].defaultDurationSec,
@@ -104,7 +105,7 @@ export default function App() {
   // Circuit vs. Freeplay state
   const [circuitModeActive, setCircuitModeActive] = useState(false);
   const [circuitStages, setCircuitStages] = useState<DailyCircuitStage[]>(() =>
-    buildInitialStages()
+    buildInitialStages(storage)
   );
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const [circuitFinished, setCircuitFinished] = useState(false);
@@ -164,7 +165,7 @@ export default function App() {
   };
 
   const handleStartDailyCircuit = () => {
-    const freshStages = buildInitialStages();
+    const freshStages = buildInitialStages(storage);
     const firstDrill = freshStages[0].drillId;
     setCircuitStages(freshStages);
     setActiveStageIdx(0);
@@ -268,6 +269,15 @@ export default function App() {
     setRunState('countdown');
   };
 
+  const handleChangeRadarAxes = (axes: DrillId[]) => {
+    const clean = sanitizeSelectedRadarAxes(axes);
+    setStorage((prev) => {
+      const next = { ...prev, selectedRadarAxes: clean };
+      saveLabStorage(next);
+      return next;
+    });
+  };
+
   const handleResetAllData = () => {
     const fresh = createDefaultStorage();
     saveLabStorage(fresh);
@@ -300,6 +310,7 @@ export default function App() {
             storage={storage}
             onStartDailyCircuit={handleStartDailyCircuit}
             onOpenFreeplayDrill={handleOpenFreeplayDrill}
+            onChangeRadarAxes={handleChangeRadarAxes}
           />
         )}
 
@@ -379,6 +390,7 @@ export default function App() {
         {activeView === 'progress' && (
           <ProgressView
             storage={storage}
+            onChangeRadarAxes={handleChangeRadarAxes}
             onResetAllData={handleResetAllData}
           />
         )}

@@ -47,6 +47,30 @@ const GUIDE_STEPS: Record<DrillId, { title: string; steps: string[] }> = {
       'Each scroll wheel notch steps smoothly inside the box so you can fine-tune your stop.',
     ],
   },
+  pursuit: {
+    title: 'How to Solve Moving Target Pursuit',
+    steps: [
+      'Hold your pointer inside the moving orb as it glides between curved waypoints.',
+      'Stay locked inside the ring across each evaluation window to step up adaptive tiers.',
+      'Use smooth forearm sweeps pivoted at your elbow rather than jerky wrist flicks.',
+    ],
+  },
+  double_tap: {
+    title: 'How to Solve Rapid Double-Tap',
+    steps: [
+      'Move inside the ring and perform two fast left-clicks within the cadence countdown.',
+      'Keep your thumb gently braced against the spine so Tap 2 lands inside the dashed slip halo.',
+      'Exceeding the max slip threshold or clicking too slowly breaks your streak.',
+    ],
+  },
+  micro_slot: {
+    title: 'How to Solve Fine UI Slotting',
+    steps: [
+      'Hold left-click on the handle chip and glide smoothly along the rail toward the center notch.',
+      'Watch for ALIGNED · RELEASE to light green inside the millimeter slot before letting go.',
+      'Stop cleanly before the red overshoot bumper to avoid an immediate miss.',
+    ],
+  },
 };
 
 export const DrillVisualGuide: React.FC<DrillVisualGuideProps> = ({
@@ -367,6 +391,190 @@ export const DrillVisualGuide: React.FC<DrillVisualGuideProps> = ({
               className="text-[8px] font-mono"
             >
               2. CONFIRM (CLICK / SPACE)
+            </text>
+          </svg>
+        );
+      case 'pursuit':
+        return (
+          <svg viewBox="0 0 280 110" className={svgClass}>
+            <path
+              d="M 46 72 Q 112 20, 178 52 T 236 42"
+              fill="none"
+              stroke="var(--ea-text-muted)"
+              strokeWidth="1.5"
+              strokeDasharray="4 4"
+            />
+            <circle
+              cx="140"
+              cy="44"
+              r="22"
+              fill="none"
+              stroke="var(--ea-ok)"
+              strokeWidth="2.5"
+              strokeDasharray="110 35"
+            />
+            <circle
+              cx="140"
+              cy="44"
+              r="16"
+              fill="var(--ea-ok-soft)"
+              stroke="var(--ea-ok)"
+              strokeWidth="2"
+            />
+            <circle cx="140" cy="44" r="4.5" fill="var(--ea-ok)" />
+            <circle
+              cx="236"
+              cy="42"
+              r="5"
+              fill="var(--ea-surface)"
+              stroke="var(--ea-text-muted)"
+              strokeWidth="1.5"
+            />
+            <text
+              x="140"
+              y="88"
+              textAnchor="middle"
+              fill="var(--ea-ok)"
+              className="text-[8px] font-mono font-semibold"
+            >
+              HOLD CURSOR INSIDE MOVING ORB
+            </text>
+            <text
+              x="236"
+              y="62"
+              textAnchor="middle"
+              fill="var(--ea-text-secondary)"
+              className="text-[7.5px] font-mono"
+            >
+              WAYPOINT
+            </text>
+          </svg>
+        );
+      case 'double_tap':
+        return (
+          <svg viewBox="0 0 280 110" className={svgClass}>
+            <circle
+              cx="94"
+              cy="54"
+              r="23"
+              fill="none"
+              stroke="var(--ea-ok)"
+              strokeWidth="2.5"
+              strokeDasharray="115 30"
+            />
+            <circle
+              cx="94"
+              cy="54"
+              r="17"
+              fill="var(--ea-ok-soft)"
+              stroke="var(--ea-ok)"
+              strokeWidth="1.75"
+            />
+            <circle
+              cx="94"
+              cy="54"
+              r="7"
+              fill="none"
+              stroke="var(--ea-ok)"
+              strokeDasharray="2.5 2.5"
+            />
+            <circle cx="94" cy="54" r="3" fill="var(--ea-ok)" />
+            <text
+              x="94"
+              y="96"
+              textAnchor="middle"
+              fill="var(--ea-ok)"
+              className="text-[8px] font-mono font-semibold"
+            >
+              TAP 1 + TAP 2 INSIDE HALO
+            </text>
+            <line x1="162" y1="22" x2="162" y2="88" stroke="var(--ea-border)" strokeWidth="1" />
+            <text
+              x="220"
+              y="46"
+              textAnchor="middle"
+              fill="var(--ea-text)"
+              className="text-[8px] font-mono font-semibold"
+            >
+              CADENCE + LOW DRIFT
+            </text>
+            <text
+              x="220"
+              y="60"
+              textAnchor="middle"
+              fill="var(--ea-text-secondary)"
+              className="text-[7.5px] font-mono"
+            >
+              TWO RAPID LEFT-CLICKS
+            </text>
+          </svg>
+        );
+      case 'micro_slot':
+        return (
+          <svg viewBox="0 0 280 110" className={svgClass}>
+            <rect
+              x="28"
+              y="44"
+              width="224"
+              height="20"
+              fill="var(--ea-surface)"
+              stroke="var(--ea-border)"
+              strokeWidth="1.5"
+            />
+            <rect
+              x="164"
+              y="36"
+              width="34"
+              height="36"
+              fill="var(--ea-ok-soft)"
+              stroke="var(--ea-ok)"
+              strokeWidth="2"
+            />
+            <rect
+              x="212"
+              y="44"
+              width="26"
+              height="20"
+              fill="var(--ea-warn-soft)"
+              stroke="var(--ea-err)"
+              strokeWidth="1.5"
+            />
+            <circle cx="72" cy="54" r="11" fill="var(--ea-accent)" />
+            <line
+              x1="88"
+              y1="54"
+              x2="156"
+              y2="54"
+              stroke="var(--ea-text-muted)"
+              strokeDasharray="3 3"
+              strokeWidth="1.5"
+            />
+            <text
+              x="181"
+              y="26"
+              textAnchor="middle"
+              fill="var(--ea-ok)"
+              className="text-[8px] font-mono font-semibold"
+            >
+              NOTCH SLOT
+            </text>
+            <text
+              x="225"
+              y="84"
+              textAnchor="middle"
+              fill="var(--ea-err)"
+              className="text-[7.5px] font-mono font-semibold"
+            >
+              BUMPER
+            </text>
+            <text
+              x="72"
+              y="84"
+              textAnchor="middle"
+              fill="var(--ea-text-secondary)"
+              className="text-[7.5px] font-mono"
+            >
+              DRAG CHIP
             </text>
           </svg>
         );

@@ -1,17 +1,29 @@
 import React from 'react';
 import type { DrillId } from '../types/ergo';
-import { DAILY_CIRCUIT_ORDER, DRILL_CATALOG } from '../utils/storage';
+import {
+  ALL_DRILL_ORDER,
+  DRILL_CATALOG,
+  getPolygonShapeLabel,
+  MIN_RADAR_AXES,
+  sanitizeSelectedRadarAxes,
+} from '../utils/storage';
 
 interface RadarChartProps {
   values: Record<DrillId, number>; // 0 to 100 calibrated mastery %
+  selectedAxes?: DrillId[];
   size?: number;
 }
 
-export const RadarChart: React.FC<RadarChartProps> = ({ values, size = 260 }) => {
+export const RadarChart: React.FC<RadarChartProps> = ({
+  values,
+  selectedAxes,
+  size = 264,
+}) => {
+  const axes = sanitizeSelectedRadarAxes(selectedAxes ?? ALL_DRILL_ORDER);
+  const shapeLabel = getPolygonShapeLabel(axes.length);
   const cx = size / 2;
   const cy = size / 2;
-  const radius = size * 0.34;
-  const axes = DAILY_CIRCUIT_ORDER;
+  const radius = size * 0.3;
   const levels = [20, 40, 60, 80, 100];
 
   const getPoint = (axisIdx: number, val: number) => {
@@ -38,9 +50,9 @@ export const RadarChart: React.FC<RadarChartProps> = ({ values, size = 260 }) =>
       viewBox={`0 0 ${size} ${size}`}
       className="mx-auto overflow-visible"
       role="img"
-      aria-label="Five-axis vertical mouse skill calibration mastery radar (0 to 100 percent)"
+      aria-label={`${shapeLabel} vertical mouse skill calibration mastery radar across ${axes.length} axes (0 to 100 percent)`}
     >
-      {/* Concentric pentagon grid (20% increments up to 100%) */}
+      {/* Concentric N-gon grid (20% increments up to 100%) */}
       {levels.map((lvl) => {
         const ringPts = axes
           .map((_, idx) => {
@@ -59,13 +71,19 @@ export const RadarChart: React.FC<RadarChartProps> = ({ values, size = 260 }) =>
         );
       })}
 
-      {/* Radial axis lines & labels */}
+      {/* Radial axis lines & directional vertex labels */}
       {axes.map((id, idx) => {
         const edge = getPoint(idx, 100);
         const angle = (idx / axes.length) * Math.PI * 2 - Math.PI / 2;
-        const labelR = radius * 1.26;
-        const labelX = cx + Math.cos(angle) * labelR;
-        const labelY = cy + Math.sin(angle) * labelR;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const labelR = radius + 14;
+        const labelX = cx + cos * labelR;
+        const labelY = cy + sin * labelR;
+        const textAnchor =
+          Math.abs(cos) < 0.22 ? 'middle' : cos > 0 ? 'start' : 'end';
+        const dominantBaseline =
+          Math.abs(sin) < 0.22 ? 'middle' : sin > 0 ? 'hanging' : 'auto';
         const short = DRILL_CATALOG[id].shortName;
         return (
           <g key={id}>
@@ -80,10 +98,10 @@ export const RadarChart: React.FC<RadarChartProps> = ({ values, size = 260 }) =>
             <text
               x={labelX}
               y={labelY}
-              textAnchor="middle"
-              dominantBaseline="middle"
+              textAnchor={textAnchor}
+              dominantBaseline={dominantBaseline}
               fill="var(--ea-text-secondary)"
-              className="text-[10px] font-mono"
+              className="text-[9.5px] font-mono"
             >
               {short}
             </text>
@@ -132,5 +150,103 @@ export const RadarChart: React.FC<RadarChartProps> = ({ values, size = 260 }) =>
         );
       })}
     </svg>
+  );
+};
+
+interface RadarAxisSelectorProps {
+  selectedAxes: DrillId[];
+  todaysFive: DrillId[];
+  onChangeAxes: (next: DrillId[]) => void;
+}
+
+export const RadarAxisSelector: React.FC<RadarAxisSelectorProps> = ({
+  selectedAxes,
+  todaysFive,
+  onChangeAxes,
+}) => {
+  const active = sanitizeSelectedRadarAxes(selectedAxes);
+  const shapeLabel = getPolygonShapeLabel(active.length);
+  const atMin = active.length <= MIN_RADAR_AXES;
+  const isAllEight = active.length === ALL_DRILL_ORDER.length;
+  const isTodaysFive =
+    active.length === todaysFive.length &&
+    todaysFive.every((id) => active.includes(id));
+
+  const handleToggle = (id: DrillId) => {
+    const exists = active.includes(id);
+    if (exists) {
+      if (atMin) return;
+      onChangeAxes(active.filter((x) => x !== id));
+    } else {
+      const next = ALL_DRILL_ORDER.filter((x) => x === id || active.includes(x));
+      onChangeAxes(next);
+    }
+  };
+
+  return (
+    <div className="w-full space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="font-mono text-[var(--ea-text-secondary)]">
+          {shapeLabel} · {active.length} of {ALL_DRILL_ORDER.length} Axes
+          {atMin ? ' (min 3)' : ''}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeAxes([...ALL_DRILL_ORDER])}
+            className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isAllEight
+                ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
+                : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)]'
+            }`}
+          >
+            All 8
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeAxes(sanitizeSelectedRadarAxes(todaysFive))}
+            className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isTodaysFive
+                ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
+                : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)]'
+            }`}
+          >
+            Today&apos;s 5
+          </button>
+        </div>
+      </div>
+
+      <div
+        role="group"
+        aria-label="Select calibration polygon drills"
+        className="flex flex-wrap justify-center gap-1.5"
+      >
+        {ALL_DRILL_ORDER.map((id) => {
+          const isSelected = active.includes(id);
+          const lockedMin = isSelected && atMin;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={isSelected}
+              disabled={lockedMin}
+              title={
+                lockedMin
+                  ? 'Minimum 3 axes required for polygon'
+                  : `Toggle ${DRILL_CATALOG[id].shortName} axis`
+              }
+              onClick={() => handleToggle(id)}
+              className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                isSelected
+                  ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
+                  : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-muted)] hover:text-[var(--ea-text)]'
+              } ${lockedMin ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}`}
+            >
+              {DRILL_CATALOG[id].shortName}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 };
