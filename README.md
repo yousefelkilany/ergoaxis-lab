@@ -145,49 +145,6 @@ The included workflow at `.github/workflows/deploy.yml` automatically typechecks
 2. Open **Settings → Pages** in your GitHub repository.
 3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 
----
-
-## Architecture & Project Structure
-
-```text
-├── .github/workflows/deploy.yml   # Automated lint, build & GitHub Pages deployment
-├── docs/                          # Lightweight vector SVG diagrams for documentation
-│   ├── hero-schematic.svg
-│   ├── drills-matrix.svg
-│   └── themes-and-profiles.svg
-├── public/favicon.svg             # App icon
-├── src/
-│   ├── assets/images/             # Vertical mouse ergonomic posture reference
-│   ├── components/
-│   │   ├── BiomechanicsView.tsx   # Posture guide, device tooltips & live click-drift pad
-│   │   ├── ControlRail.tsx        # Searchable drill selector, Tier 1–10, Tempo & Tightness
-│   │   ├── DailyOverviewView.tsx  # Landing KPIs, selectable radar & curriculum cards
-│   │   ├── DrillCanvas.tsx        # 60fps HTML5 2D Canvas simulation & scoring engine
-│   │   ├── DrillIcon.tsx          # Consistent icon mapping across all 8 drills
-│   │   ├── DrillSearchDropdown.tsx# Autocomplete filter by drill name or focus keyword
-│   │   ├── DrillVisualGuide.tsx   # Interactive SVG schematics per drill
-│   │   ├── InfoTooltip.tsx        # Hover/focus/tap biomechanics & parameter tooltips
-│   │   ├── ProgressView.tsx       # Radar, accuracy trend, log table, CSV/ZIP export & import
-│   │   ├── RadarChart.tsx         # Responsive 3–8 axis SVG polygon calibration radar
-│   │   ├── SessionSummaryPanel.tsx# Post-drill telemetry & adaptive delta readout
-│   │   ├── ThemeBar.tsx           # Compact theme & 5-palette dark mode selector
-│   │   └── TopBar.tsx             # 3-zone header with GitHub stars badge & mobile tab bar
-│   ├── types/ergo.ts              # Shared TypeScript interfaces & drill/profile types
-│   ├── utils/
-│   │   ├── drillMath.ts           # Bezier splines, Fitts throughput & lasso geometry
-│   │   ├── github.ts              # Repo resolver & cached GitHub star count fetcher
-│   │   ├── storage.ts             # Drill catalog, smart circuit, CSV/JSON validation & ZIP
-│   │   └── theme.ts               # Light + 5 dark palettes & CSS variable hydration
-│   ├── App.tsx                    # Top-level state, profile switching & responsive shell
-│   ├── index.css                  # Tailwind v4 configuration & semantic CSS variables
-│   └── main.tsx                   # React entry point
-├── .env.example
-├── index.html                     # Metadata & pre-paint theme hydration script
-├── package.json
-├── tsconfig.json
-└── vite.config.ts
-```
-
 ## License
 
 Released under the [MIT License](LICENSE).
