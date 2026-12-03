@@ -1108,7 +1108,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
     if (!container || !canvas) return;
 
     const w = Math.max(360, Math.floor(container.clientWidth));
-    const h = Math.max(420, Math.floor(container.clientHeight));
+    const h = Math.max(360, Math.floor(container.clientHeight));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.floor(w * dpr);
     const targetH = Math.floor(h * dpr);
@@ -2843,13 +2843,31 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
       ctx.restore();
     });
 
-    // Corner live coordinate & adaptive tier overlay
+    // Corner live telemetry & adaptive tier overlay
     ctx.save();
     ctx.fillStyle = t.textMuted;
     ctx.font = '500 11px "IBM Plex Mono", monospace';
     ctx.textAlign = 'left';
+    const liveAccPct =
+      cfg.drillId === 'path'
+        ? s.pathTotalFrames > 0
+          ? (s.pathOnFrames / s.pathTotalFrames) * 100
+          : 100
+        : cfg.drillId === 'pursuit'
+        ? (s.pursuitState?.totalFrames ?? 0) > 0
+          ? ((s.pursuitState?.totalOnFrames ?? 0) / (s.pursuitState?.totalFrames ?? 1)) * 100
+          : 100
+        : s.hits + s.misses > 0
+        ? (s.hits / (s.hits + s.misses)) * 100
+        : 100;
+    const remainSec = Math.max(
+      0,
+      Math.ceil((cfg.durationSec * 1000 - s.elapsedMs) / 1000)
+    );
     ctx.fillText(
-      `X:${String(Math.round(s.cursor.x)).padStart(4, '0')}  Y:${String(Math.round(s.cursor.y)).padStart(4, '0')}`,
+      state === 'running'
+        ? `ACC ${liveAccPct.toFixed(0)}% · ${remainSec}s`
+        : `X:${String(Math.round(s.cursor.x)).padStart(4, '0')}  Y:${String(Math.round(s.cursor.y)).padStart(4, '0')}`,
       14,
       h - 14
     );
@@ -3438,7 +3456,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 min-h-[460px] lg:min-h-[540px] bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl overflow-hidden select-none transition-colors"
+      className="relative flex-1 h-full min-h-[360px] bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl overflow-hidden select-none transition-colors"
     >
       <canvas
         ref={canvasRef}
@@ -3456,12 +3474,12 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           className="absolute inset-0 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
           style={{ backgroundColor: themeTokens.overlayScrim }}
         >
-          <div className="max-w-lg w-full text-center bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5 space-y-4">
+          <div className="max-w-md w-full text-center bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 space-y-3">
             <div>
-              <p className="text-xs font-mono text-[var(--ea-text-muted)] uppercase tracking-wider mb-1">
-                {mode === 'daily' ? 'Guided Daily Circuit' : 'Freeplay Calibration'}
+              <p className="text-[11px] font-mono text-[var(--ea-text-muted)] uppercase tracking-wider mb-0.5">
+                {mode === 'daily' ? 'Daily Circuit' : 'Calibration Drill'}
               </p>
-              <h3 className="text-xl font-semibold text-[var(--ea-text)]">
+              <h3 className="text-lg font-semibold text-[var(--ea-text)]">
                 {DRILL_CATALOG[config.drillId].name}
               </h3>
             </div>
@@ -3471,7 +3489,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
             <button
               type="button"
               onClick={onRequestStart}
-              className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto px-6 py-2 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Start Drill
             </button>
@@ -3485,7 +3503,7 @@ export const DrillCanvas: React.FC<DrillCanvasProps> = ({
           style={{ backgroundColor: themeTokens.overlayScrim }}
         >
           <span className="text-xs font-mono uppercase tracking-wider text-[var(--ea-text-muted)] mb-2">
-            Stabilize Grip
+            Stabilize Pointer
           </span>
           <span className="text-6xl font-bold font-mono tabular-nums text-[var(--ea-accent)]">
             {countdownValue}

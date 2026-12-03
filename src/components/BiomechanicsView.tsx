@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Crosshair, RotateCcw } from 'lucide-react';
+import type { InputProfileId } from '../types/ergo';
+import { INPUT_PROFILE_CATALOG } from '../utils/storage';
 
 interface ClickSample {
   id: number;
@@ -12,12 +14,97 @@ interface ClickSample {
   button: number;
 }
 
-export const BiomechanicsView: React.FC = () => {
+const PROFILE_GUIDES: Record<
+  InputProfileId,
+  {
+    heading: string;
+    points: { title: string; body: string }[];
+  }
+> = {
+  vertical_mouse: {
+    heading: 'Why vertical mice feel awkward at first—and how to adapt quickly',
+    points: [
+      {
+        title: '01. Countering Lateral Click Drift',
+        body: 'On a standard mouse, clicking pushes downward into the desk. On a vertical mouse, pressing the left button pushes sideways toward your thumb. Rest your thumb lightly against the concave spine as an opposing anchor during clicks.',
+      },
+      {
+        title: '02. Forearm Pivot vs. Wrist Flexion',
+        body: 'Horizontal cursor sweeps now come from gentle forearm rotation pivoting near your elbow rather than wrist bending. Keep your wrist straight and let the heel of your palm glide smoothly across the mat.',
+      },
+      {
+        title: '03. Recommended DPI & Sensitivity Baseline',
+        body: 'Start between 800 and 1200 DPI with OS pointer acceleration disabled during your first week. Slightly lower sensitivity dampens lateral click jitter while your thumb counter-brace becomes automatic.',
+      },
+    ],
+  },
+  standard_mouse: {
+    heading: 'Calibrating arm-wrist balance and click isolation on standard mice',
+    points: [
+      {
+        title: '01. Vertical Click Isolation',
+        body: 'Even downward clicks can pull a lightweight mouse backward or inward if your grip tightens mid-click. Keep fingertip pressure neutral before pressing and isolate index finger travel.',
+      },
+      {
+        title: '02. Arm Sweep + Fingertip Micro-Correction',
+        body: 'Use elbow/forearm glide for wide Fitts jumps and reserve small wrist or fingertip adjustments for fine UI slotting and tracking windows.',
+      },
+      {
+        title: '03. Sensor Consistency & Raw Input',
+        body: 'Disable OS pointer acceleration (Enhance Pointer Precision) so distance-to-target muscle memory stays linear across Tempo changes.',
+      },
+    ],
+  },
+  gyro_controller: {
+    heading: 'Eliminating trigger-dip, tremor, and ratcheting drift with gyro aiming',
+    points: [
+      {
+        title: '01. Trigger-Pull Anti-Dip',
+        body: 'Squeezing a shoulder trigger tilts the front of the controller downward, producing vertical cursor dip right on click. Anchor your ring and pinky fingers evenly under the grips before pulling.',
+      },
+      {
+        title: '02. Two-Handed Yaw & Pitch Stabilization',
+        body: 'Rest your forearms on your lap or desk to filter low-frequency hand tremor while keeping wrist turns fluid across Moving Target Pursuit and Path arcs.',
+      },
+      {
+        title: '03. Gyro Sensitivity & Tightness Scaling',
+        body: 'Dial a comfortable natural-scale ratio (e.g., 2x–4x real-world angle) with minimal smoothing or deadzone so micro-slotting nudges respond immediately without stiction.',
+      },
+    ],
+  },
+  trackball_touch: {
+    heading: 'Breaking static friction and isolating taps on trackballs & touchpads',
+    points: [
+      {
+        title: '01. Overcoming Static Friction (Stiction)',
+        body: 'Trackball bearings and touch surfaces resist tiny sub-millimeter starts, causing overshoot on Fine UI Slotting. Roll with a light, relaxed pad contact rather than pressing hard into the socket.',
+      },
+      {
+        title: '02. Thumb- vs. Finger-Actuated Drift',
+        body: 'When clicking buttons with one digit while steering the ball or pad with another, maintain independent finger tension so the cursor holds steady through release.',
+      },
+      {
+        title: '03. Edge Re-Centering Cadence',
+        body: 'Anticipate target previews in Dexterity and Path drills so you can re-center your finger or thumb cleanly between sweeps without rushing.',
+      },
+    ],
+  },
+};
+
+interface BiomechanicsViewProps {
+  activeProfileId?: InputProfileId;
+}
+
+export const BiomechanicsView: React.FC<BiomechanicsViewProps> = ({
+  activeProfileId = 'vertical_mouse',
+}) => {
   const [imgFailed, setImgFailed] = useState(false);
   const [samples, setSamples] = useState<ClickSample[]>([]);
   const [downPos, setDownPos] = useState<{ x: number; y: number; button: number } | null>(
     null
   );
+  const profileGuide = PROFILE_GUIDES[activeProfileId] ?? PROFILE_GUIDES.vertical_mouse;
+  const profileLabel = INPUT_PROFILE_CATALOG[activeProfileId]?.label ?? 'Pointer';
 
   const handlePadDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -67,40 +154,22 @@ export const BiomechanicsView: React.FC = () => {
         <div className="lg:col-span-6 space-y-5 flex flex-col justify-center">
           <div>
             <span className="text-xs font-mono text-[var(--ea-text-muted)]">
-              Ergonomic Mechanics &amp; Calibration
+              {profileLabel} · Ergonomic Mechanics &amp; Calibration
             </span>
             <h1 className="text-2xl lg:text-3xl font-bold text-[var(--ea-text)] mt-1 text-balance">
-              Why vertical mice feel awkward at first—and how to adapt quickly
+              {profileGuide.heading}
             </h1>
           </div>
 
           <div className="space-y-4 text-sm text-[var(--ea-text-secondary)] leading-relaxed">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--ea-text)]">
-                01. Countering Lateral Click Drift
-              </h2>
-              <p className="mt-1">
-                On a standard mouse, clicking pushes downward into the desk. On a vertical mouse, pressing the left button pushes sideways toward your thumb. Rest your thumb lightly against the concave spine as an opposing anchor during clicks.
-              </p>
-            </div>
-
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--ea-text)]">
-                02. Forearm Pivot vs. Wrist Flexion
-              </h2>
-              <p className="mt-1">
-                Horizontal cursor sweeps now come from gentle forearm rotation pivoting near your elbow rather than wrist bending. Keep your wrist straight and let the heel of your palm glide smoothly across the mat.
-              </p>
-            </div>
-
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--ea-text)]">
-                03. Recommended DPI &amp; Sensitivity Baseline
-              </h2>
-              <p className="mt-1">
-                Start between 800 and 1200 DPI with OS pointer acceleration disabled during your first week. Slightly lower sensitivity dampens lateral click jitter while your thumb counter-brace becomes automatic.
-              </p>
-            </div>
+            {profileGuide.points.map((pt) => (
+              <div key={pt.title}>
+                <h2 className="text-sm font-semibold text-[var(--ea-text)]">
+                  {pt.title}
+                </h2>
+                <p className="mt-1">{pt.body}</p>
+              </div>
+            ))}
           </div>
         </div>
 

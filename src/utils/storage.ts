@@ -2,7 +2,10 @@ import type {
   AxisCalibration,
   DrillId,
   DrillMetadata,
+  InputProfileId,
+  InputProfileMetadata,
   LabStorage,
+  ProfileTrainingData,
   SessionRecord,
 } from '../types/ergo';
 
@@ -26,6 +29,64 @@ export const ALL_DRILL_ORDER: DrillId[] = [
   'drag_lasso',
   'scroll_thumb',
 ];
+
+export const INPUT_PROFILE_ORDER: InputProfileId[] = [
+  'vertical_mouse',
+  'standard_mouse',
+  'gyro_controller',
+  'trackball_touch',
+];
+
+export const INPUT_PROFILE_CATALOG: Record<InputProfileId, InputProfileMetadata> = {
+  vertical_mouse: {
+    id: 'vertical_mouse',
+    label: 'Vertical Mouse',
+    shortLabel: 'Vertical',
+    ergonomicFocus: 'Handshake grip, elbow sweep & thumb counter-brace',
+    supportedDrills: [...ALL_DRILL_ORDER],
+  },
+  standard_mouse: {
+    id: 'standard_mouse',
+    label: 'Standard Mouse',
+    shortLabel: 'Mouse',
+    ergonomicFocus: 'Palm/claw wrist glide, vertical click lock & wheel indexing',
+    supportedDrills: [...ALL_DRILL_ORDER],
+  },
+  gyro_controller: {
+    id: 'gyro_controller',
+    label: 'Gyro Controller',
+    shortLabel: 'Gyro',
+    ergonomicFocus: 'Dual-wrist gyro pitch stability, trigger anti-dip & tracking',
+    supportedDrills: [
+      'path',
+      'pursuit',
+      'dexterity',
+      'double_tap',
+      'stability',
+      'micro_slot',
+      'drag_lasso',
+    ],
+  },
+  trackball_touch: {
+    id: 'trackball_touch',
+    label: 'Trackball / Touch',
+    shortLabel: 'Track/Touch',
+    ergonomicFocus: 'Stiction breakaway, surface-lift sweeps & isolated tap lock',
+    supportedDrills: [
+      'path',
+      'pursuit',
+      'dexterity',
+      'double_tap',
+      'stability',
+      'micro_slot',
+      'drag_lasso',
+    ],
+  },
+};
+
+export function getSupportedDrillsForProfile(profileId: InputProfileId): DrillId[] {
+  return INPUT_PROFILE_CATALOG[profileId]?.supportedDrills ?? [...ALL_DRILL_ORDER];
+}
 
 export function clampTempoFactor(val: number): number {
   const clamped = Math.max(MIN_TEMPO_FACTOR, Math.min(MAX_TEMPO_FACTOR, val));
@@ -122,16 +183,32 @@ export function getPolygonShapeLabel(axisCount: number): string {
   }
 }
 
-export function sanitizeSelectedRadarAxes(input: unknown): DrillId[] {
+export function sanitizeSelectedRadarAxes(
+  input: unknown,
+  allowedDrills: DrillId[] = ALL_DRILL_ORDER
+): DrillId[] {
+  const allowedSet = new Set(allowedDrills);
   if (!Array.isArray(input)) {
-    return [...ALL_DRILL_ORDER];
+    return [...allowedDrills];
   }
-  const allowed = new Set(input.filter((id): id is DrillId => ALL_DRILL_ORDER.includes(id as DrillId)));
-  const ordered = ALL_DRILL_ORDER.filter((id) => allowed.has(id));
-  return ordered.length >= MIN_RADAR_AXES ? ordered : [...ALL_DRILL_ORDER];
+  const picked = new Set(
+    input.filter((id): id is DrillId => allowedSet.has(id as DrillId))
+  );
+  const ordered = allowedDrills.filter((id) => picked.has(id));
+  return ordered.length >= MIN_RADAR_AXES ? ordered : [...allowedDrills];
+}
+
+export function getActiveProfileData(storage: LabStorage): ProfileTrainingData {
+  return (
+    storage.profiles[storage.activeProfileId] ??
+    storage.profiles.vertical_mouse
+  );
 }
 
 export function selectSmartDailyCircuitDrills(storage: LabStorage): DrillId[] {
+  const supported = getSupportedDrillsForProfile(storage.activeProfileId);
+  const profileData = getActiveProfileData(storage);
+
   const lastTrainedAt: Record<DrillId, number> = {
     path: 0,
     pursuit: 0,
@@ -143,7 +220,7 @@ export function selectSmartDailyCircuitDrills(storage: LabStorage): DrillId[] {
     scroll_thumb: 0,
   };
 
-  for (const session of storage.sessions) {
+  for (const session of profileData.sessions) {
     if (!(session.drillId in lastTrainedAt)) continue;
     const ts = Date.parse(session.timestamp);
     if (Number.isFinite(ts) && ts > lastTrainedAt[session.drillId]) {
@@ -151,9 +228,9 @@ export function selectSmartDailyCircuitDrills(storage: LabStorage): DrillId[] {
     }
   }
 
-  const prioritized = [...ALL_DRILL_ORDER].sort((a, b) => {
-    const masteryA = storage.axisCalibrations[a]?.masteryPct ?? 0;
-    const masteryB = storage.axisCalibrations[b]?.masteryPct ?? 0;
+  const prioritized = [...supported].sort((a, b) => {
+    const masteryA = profileData.axisCalibrations[a]?.masteryPct ?? 0;
+    const masteryB = profileData.axisCalibrations[b]?.masteryPct ?? 0;
     if (Math.abs(masteryA - masteryB) >= 0.1) {
       return masteryA - masteryB;
     }
@@ -162,14 +239,11 @@ export function selectSmartDailyCircuitDrills(storage: LabStorage): DrillId[] {
     if (timeA !== timeB) {
       return timeA - timeB;
     }
-    return ALL_DRILL_ORDER.indexOf(a) - ALL_DRILL_ORDER.indexOf(b);
+    return supported.indexOf(a) - supported.indexOf(b);
   });
 
-  const selected = prioritized.slice(0, DAILY_CIRCUIT_SIZE);
-  // Sequence selected 5 in canonical ergonomic progression order
-  return selected.sort(
-    (a, b) => ALL_DRILL_ORDER.indexOf(a) - ALL_DRILL_ORDER.indexOf(b)
-  );
+  const selected = prioritized.slice(0, Math.min(DAILY_CIRCUIT_SIZE, supported.length));
+  return selected.sort((a, b) => supported.indexOf(a) - supported.indexOf(b));
 }
 
 export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
@@ -177,11 +251,11 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     id: 'path',
     name: 'Path Following & Arc Control',
     shortName: 'Path Control',
-    biomechanicalFocus: 'Forearm Sweep & Elbow Pivot',
+    biomechanicalFocus: 'Smooth Sweep & Arc Control',
     summary:
       'Trace smooth Bezier ribbons, S-curves, and hairpin turns inside a progressively narrowing corridor as the pacing guide accelerates.',
     instruction:
-      'Keep your cursor inside the moving cobalt guide gate. Smooth forearm rotation keeps you centered on wide sweeps and tight turns.',
+      'Keep your cursor inside the moving cobalt guide gate across wide sweeps and tight turns.',
     primaryMetricLabel: 'Corridor Adherence',
     defaultDurationSec: 35,
   },
@@ -189,11 +263,11 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     id: 'pursuit',
     name: 'Moving Target Pursuit',
     shortName: 'Target Pursuit',
-    biomechanicalFocus: 'Continuous Ulnar-Edge Glide',
+    biomechanicalFocus: 'Continuous Motion Glide',
     summary:
-      'Track a smoothly gliding target across curved trajectories to master low-friction continuous forearm motion without jerky micro-corrections.',
+      'Track a smoothly gliding target across curved trajectories to master low-friction continuous pointer motion without jerky micro-corrections.',
     instruction:
-      'Keep your pointer locked inside the moving tracking ring. Stay centered across speed shifts and arc reversals to level up each window.',
+      'Keep your pointer locked inside the moving tracking ring across speed shifts and arc reversals.',
     primaryMetricLabel: 'Time-on-Target',
     defaultDurationSec: 35,
   },
@@ -203,9 +277,9 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     shortName: 'Dexterity Burst',
     biomechanicalFocus: 'Fitts’s Law Micro-Aiming',
     summary:
-      'Snap cleanly between shrinking targets across alternating horizontal and diagonal vectors to calibrate vertical grip reach.',
+      'Snap cleanly between shrinking targets across alternating horizontal and diagonal vectors to calibrate fast acquisition reach.',
     instruction:
-      'Click each highlighted target before its timer ring closes. Consecutive hits shrink target diameter and quicken spawn cadence.',
+      'Click each highlighted target before its timer ring closes.',
     primaryMetricLabel: 'Throughput (bits/s)',
     defaultDurationSec: 35,
   },
@@ -213,11 +287,11 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     id: 'double_tap',
     name: 'Rapid Double-Tap Cadence',
     shortName: 'Double-Tap',
-    biomechanicalFocus: 'Dual-Click Index Stabilization',
+    biomechanicalFocus: 'Dual-Actuation Stabilization',
     summary:
-      'Deliver crisp double-clicks inside tight targets without letting the second side-button actuation push your pointer sideways.',
+      'Deliver crisp double-clicks inside tight targets without letting the second actuation push your pointer sideways.',
     instruction:
-      'Click twice rapidly inside the ring within the cadence window while keeping tap-to-tap lateral slip under the drift threshold.',
+      'Click twice rapidly inside the ring within the cadence window while keeping tap-to-tap slip low.',
     primaryMetricLabel: 'Dual-Tap Lock',
     defaultDurationSec: 30,
   },
@@ -225,11 +299,11 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     id: 'stability',
     name: 'Click Stability (Anti-Drift)',
     shortName: 'Click Stability',
-    biomechanicalFocus: 'Thumb Counter-Brace vs. Lateral Push',
+    biomechanicalFocus: 'Actuation Counter-Brace',
     summary:
-      'Measure and eliminate sideways cursor slip caused by pressing side-mounted left/right buttons inward toward the palm.',
+      'Measure and eliminate pointer slip caused by pressing buttons or triggers during target lock.',
     instruction:
-      'Hold steady inside the target ring and click cleanly without sliding sideways. Brace gently with your thumb to keep drift under 2 px.',
+      'Hold steady inside the target ring and click cleanly without sliding past the drift threshold.',
     primaryMetricLabel: 'Mean Click Drift',
     defaultDurationSec: 30,
   },
@@ -241,7 +315,7 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     summary:
       'Slide calibrated precision handles into tight millimeter UI notches between bumper rails without overshooting or slipping on release.',
     instruction:
-      'Hold left-click on the handle chip, glide smoothly until the slot highlights ALIGNED, and release inside the notch before touching red bumpers.',
+      'Drag the handle chip smoothly into the notch and release when ALIGNED before touching red bumpers.',
     primaryMetricLabel: 'Slot Alignment',
     defaultDurationSec: 35,
   },
@@ -249,11 +323,11 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     id: 'drag_lasso',
     name: 'Drag-and-Drop & Lasso Control',
     shortName: 'Drag & Lasso',
-    biomechanicalFocus: 'Sustained Lateral Button Hold',
+    biomechanicalFocus: 'Sustained Hold & Trace',
     summary:
       'Alternate between docking calibrated blocks along guided lanes and looping freehand lassos around target clusters.',
     instruction:
-      'Hold left-click to guide blocks into docking bays or draw closed loops around blue nodes while avoiding amber hazard pins.',
+      'Hold primary button to dock blocks or draw closed loops around blue nodes while avoiding amber hazards.',
     primaryMetricLabel: 'Lock & Loop Accuracy',
     defaultDurationSec: 40,
   },
@@ -261,11 +335,11 @@ export const DRILL_CATALOG: Record<DrillId, DrillMetadata> = {
     id: 'scroll_thumb',
     name: 'Scroll-Wheel & Thumb Cadence',
     shortName: 'Scroll & Thumb',
-    biomechanicalFocus: 'Index-Finger Indexing & Side Buttons',
+    biomechanicalFocus: 'Wheel Indexing & Side Buttons',
     summary:
       'Align a precision vernier gauge to exact millimeter bands using controlled scroll ticks, then confirm with thumb or middle clicks.',
     instruction:
-      'Scroll the mouse wheel to slide the gauge needle into the highlighted target band, then confirm using the prompted button (or Spacebar fallback).',
+      'Scroll the wheel to slide the needle into the highlighted band, then confirm using the prompted button.',
     primaryMetricLabel: 'Band Stop Precision',
     defaultDurationSec: 35,
   },
@@ -319,9 +393,10 @@ function createDefaultCalibrationMap(): Record<DrillId, AxisCalibration> {
   };
 }
 
-export function createDefaultStorage(): LabStorage {
+export function createDefaultProfileData(
+  profileId: InputProfileId = 'vertical_mouse'
+): ProfileTrainingData {
   return {
-    version: 4,
     adaptiveTiers: createDefaultTierMap(),
     adaptiveSpeedFactors: createDefaultFactorMap(),
     adaptivePrecisionFactors: createDefaultFactorMap(),
@@ -332,7 +407,20 @@ export function createDefaultStorage(): LabStorage {
     lastWorkoutDate: null,
     totalTrainingSeconds: 0,
     preferredDurationSec: 35,
-    selectedRadarAxes: [...ALL_DRILL_ORDER],
+    selectedRadarAxes: [...getSupportedDrillsForProfile(profileId)],
+  };
+}
+
+export function createDefaultStorage(): LabStorage {
+  return {
+    version: 5,
+    activeProfileId: 'vertical_mouse',
+    profiles: {
+      vertical_mouse: createDefaultProfileData('vertical_mouse'),
+      standard_mouse: createDefaultProfileData('standard_mouse'),
+      gyro_controller: createDefaultProfileData('gyro_controller'),
+      trackball_touch: createDefaultProfileData('trackball_touch'),
+    },
   };
 }
 
@@ -366,77 +454,140 @@ function buildCalibrationsFromSessions(
   return cal;
 }
 
+function normalizeProfileData(
+  raw: Partial<ProfileTrainingData> | undefined,
+  profileId: InputProfileId,
+  forceRecalcCalibrations: boolean
+): ProfileTrainingData {
+  const defaults = createDefaultProfileData(profileId);
+  if (!raw) return defaults;
+
+  const supported = getSupportedDrillsForProfile(profileId);
+  const mergedTiers = { ...defaults.adaptiveTiers, ...(raw.adaptiveTiers ?? {}) };
+  const mergedSpeedFactors = {
+    ...defaults.adaptiveSpeedFactors,
+    ...(raw.adaptiveSpeedFactors ?? {}),
+  };
+  const mergedPrecisionFactors = {
+    ...defaults.adaptivePrecisionFactors,
+    ...(raw.adaptivePrecisionFactors ?? {}),
+  };
+
+  ALL_DRILL_ORDER.forEach((id) => {
+    const val = Number(mergedTiers[id]);
+    mergedTiers[id] = Number.isFinite(val)
+      ? Math.max(1, Math.min(10, Math.round(val)))
+      : defaults.adaptiveTiers[id];
+
+    const sf = Number(mergedSpeedFactors[id]);
+    mergedSpeedFactors[id] = Number.isFinite(sf)
+      ? clampTempoFactor(sf)
+      : defaults.adaptiveSpeedFactors[id];
+
+    const pf = Number(mergedPrecisionFactors[id]);
+    mergedPrecisionFactors[id] = Number.isFinite(pf)
+      ? clampTightnessFactor(pf)
+      : defaults.adaptivePrecisionFactors[id];
+  });
+
+  const sessions = Array.isArray(raw.sessions)
+    ? raw.sessions.filter((s) => s && ALL_DRILL_ORDER.includes(s.drillId))
+    : [];
+  const personalBests = raw.personalBests ?? {};
+
+  const derivedCalibrations = buildCalibrationsFromSessions(sessions, personalBests);
+  const storedCalibrations = raw.axisCalibrations;
+  const mergedCalibrations = { ...defaults.axisCalibrations };
+
+  ALL_DRILL_ORDER.forEach((id) => {
+    const derived = derivedCalibrations[id];
+    const stored = storedCalibrations?.[id];
+    if (!forceRecalcCalibrations && stored && Number.isFinite(stored.masteryPct)) {
+      mergedCalibrations[id] =
+        derived.masteryPct > stored.masteryPct ? derived : stored;
+    } else {
+      mergedCalibrations[id] = derived;
+    }
+  });
+
+  return {
+    adaptiveTiers: mergedTiers,
+    adaptiveSpeedFactors: mergedSpeedFactors,
+    adaptivePrecisionFactors: mergedPrecisionFactors,
+    axisCalibrations: mergedCalibrations,
+    personalBests,
+    sessions,
+    dailyStreak: typeof raw.dailyStreak === 'number' ? raw.dailyStreak : 0,
+    lastWorkoutDate: raw.lastWorkoutDate ?? null,
+    totalTrainingSeconds:
+      typeof raw.totalTrainingSeconds === 'number' ? raw.totalTrainingSeconds : 0,
+    preferredDurationSec:
+      typeof raw.preferredDurationSec === 'number'
+        ? raw.preferredDurationSec
+        : defaults.preferredDurationSec,
+    selectedRadarAxes: raw.selectedRadarAxes
+      ? sanitizeSelectedRadarAxes(raw.selectedRadarAxes, supported)
+      : [...supported],
+  };
+}
+
 export function loadLabStorage(): LabStorage {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultStorage();
-    const parsed = JSON.parse(raw) as Partial<LabStorage>;
-    const defaults = createDefaultStorage();
-    const mergedTiers = { ...defaults.adaptiveTiers, ...(parsed.adaptiveTiers ?? {}) };
-    const mergedSpeedFactors = {
-      ...defaults.adaptiveSpeedFactors,
-      ...(parsed.adaptiveSpeedFactors ?? {}),
+    const parsed = JSON.parse(raw) as Partial<LabStorage> & Partial<ProfileTrainingData>;
+
+    // Migrate v1-v4 flat structure into v5 profiles.vertical_mouse
+    if (!parsed.profiles || typeof parsed.profiles !== 'object') {
+      const defaults = createDefaultStorage();
+      const migratedVertical = normalizeProfileData(
+        parsed,
+        'vertical_mouse',
+        !parsed.version || parsed.version < 4
+      );
+      return {
+        ...defaults,
+        version: 5,
+        activeProfileId: 'vertical_mouse',
+        profiles: {
+          ...defaults.profiles,
+          vertical_mouse: migratedVertical,
+        },
+      };
+    }
+
+    const activeProfileId: InputProfileId =
+      parsed.activeProfileId && parsed.activeProfileId in INPUT_PROFILE_CATALOG
+        ? parsed.activeProfileId
+        : 'vertical_mouse';
+
+    const profiles: Record<InputProfileId, ProfileTrainingData> = {
+      vertical_mouse: normalizeProfileData(
+        parsed.profiles.vertical_mouse,
+        'vertical_mouse',
+        false
+      ),
+      standard_mouse: normalizeProfileData(
+        parsed.profiles.standard_mouse,
+        'standard_mouse',
+        false
+      ),
+      gyro_controller: normalizeProfileData(
+        parsed.profiles.gyro_controller,
+        'gyro_controller',
+        false
+      ),
+      trackball_touch: normalizeProfileData(
+        parsed.profiles.trackball_touch,
+        'trackball_touch',
+        false
+      ),
     };
-    const mergedPrecisionFactors = {
-      ...defaults.adaptivePrecisionFactors,
-      ...(parsed.adaptivePrecisionFactors ?? {}),
-    };
-    ALL_DRILL_ORDER.forEach((id) => {
-      const val = Number(mergedTiers[id]);
-      mergedTiers[id] = Number.isFinite(val)
-        ? Math.max(1, Math.min(10, Math.round(val)))
-        : defaults.adaptiveTiers[id];
-
-      const sf = Number(mergedSpeedFactors[id]);
-      mergedSpeedFactors[id] = Number.isFinite(sf)
-        ? clampTempoFactor(sf)
-        : defaults.adaptiveSpeedFactors[id];
-
-      const pf = Number(mergedPrecisionFactors[id]);
-      mergedPrecisionFactors[id] = Number.isFinite(pf)
-        ? clampTightnessFactor(pf)
-        : defaults.adaptivePrecisionFactors[id];
-    });
-
-    const sessions = Array.isArray(parsed.sessions)
-      ? parsed.sessions.filter((s) => s && ALL_DRILL_ORDER.includes(s.drillId))
-      : [];
-    const personalBests = parsed.personalBests ?? {};
-
-    // Reconcile axis calibrations under the v4 0.5x-2.0x scale
-    const derivedCalibrations = buildCalibrationsFromSessions(sessions, personalBests);
-    const storedCalibrations = parsed.axisCalibrations;
-    const mergedCalibrations = { ...defaults.axisCalibrations };
-    ALL_DRILL_ORDER.forEach((id) => {
-      const derived = derivedCalibrations[id];
-      const stored = storedCalibrations?.[id];
-      if (parsed.version && parsed.version >= 4 && stored && Number.isFinite(stored.masteryPct)) {
-        mergedCalibrations[id] =
-          derived.masteryPct > stored.masteryPct ? derived : stored;
-      } else {
-        mergedCalibrations[id] = derived;
-      }
-    });
 
     return {
-      version: 4,
-      adaptiveTiers: mergedTiers,
-      adaptiveSpeedFactors: mergedSpeedFactors,
-      adaptivePrecisionFactors: mergedPrecisionFactors,
-      axisCalibrations: mergedCalibrations,
-      personalBests,
-      sessions,
-      dailyStreak: typeof parsed.dailyStreak === 'number' ? parsed.dailyStreak : 0,
-      lastWorkoutDate: parsed.lastWorkoutDate ?? null,
-      totalTrainingSeconds:
-        typeof parsed.totalTrainingSeconds === 'number' ? parsed.totalTrainingSeconds : 0,
-      preferredDurationSec:
-        typeof parsed.preferredDurationSec === 'number'
-          ? parsed.preferredDurationSec
-          : defaults.preferredDurationSec,
-      selectedRadarAxes: parsed.selectedRadarAxes
-        ? sanitizeSelectedRadarAxes(parsed.selectedRadarAxes)
-        : [...ALL_DRILL_ORDER],
+      version: 5,
+      activeProfileId,
+      profiles,
     };
   } catch {
     return createDefaultStorage();
@@ -449,6 +600,18 @@ export function saveLabStorage(data: LabStorage): void {
   } catch {
     // Ignore storage quota issues gracefully
   }
+}
+
+export function resetActiveProfileData(prev: LabStorage): LabStorage {
+  const next: LabStorage = {
+    ...prev,
+    profiles: {
+      ...prev.profiles,
+      [prev.activeProfileId]: createDefaultProfileData(prev.activeProfileId),
+    },
+  };
+  saveLabStorage(next);
+  return next;
 }
 
 function getLocalDateKey(date = new Date()): string {
@@ -464,21 +627,25 @@ export function recordSessionResult(
   adaptiveEnabled: boolean,
   completedDailyCircuit = false
 ): { nextStorage: LabStorage; isNewBest: boolean } {
+  const activeId = prev.activeProfileId;
+  const profile = getActiveProfileData(prev);
+
   const qualifiedPass = isSessionQualifiedPass(session);
-  const existingBest = prev.personalBests[session.drillId];
-  const isNewBest = session.score > 0 && (!existingBest || session.score > existingBest.score);
+  const existingBest = profile.personalBests[session.drillId];
+  const isNewBest =
+    session.score > 0 && (!existingBest || session.score > existingBest.score);
 
   const savedSession: SessionRecord = {
     ...session,
+    inputProfileId: activeId,
     passed: qualifiedPass,
     isPersonalBest: isNewBest,
   };
 
-  const nextTiers = { ...prev.adaptiveTiers };
-  const nextSpeedFactors = { ...prev.adaptiveSpeedFactors };
-  const nextPrecisionFactors = { ...prev.adaptivePrecisionFactors };
+  const nextTiers = { ...profile.adaptiveTiers };
+  const nextSpeedFactors = { ...profile.adaptiveSpeedFactors };
+  const nextPrecisionFactors = { ...profile.adaptivePrecisionFactors };
   if (adaptiveEnabled) {
-    // Never round up to a failed starting tier; demote cleanly when tierReached < tierStart or failed
     const updatedTier =
       !qualifiedPass || session.tierReached < session.tierStart
         ? Math.floor(session.tierReached)
@@ -493,7 +660,7 @@ export function recordSessionResult(
     }
   }
 
-  const nextCalibrations = { ...prev.axisCalibrations };
+  const nextCalibrations = { ...profile.axisCalibrations };
   if (qualifiedPass) {
     const tempo = clampTempoFactor(session.speedFactor ?? 1.0);
     const tightness = clampTightnessFactor(session.precisionFactor ?? 1.0);
@@ -509,45 +676,57 @@ export function recordSessionResult(
     }
   }
 
-  let nextStreak = prev.dailyStreak;
-  let nextLastDate = prev.lastWorkoutDate;
+  let nextStreak = profile.dailyStreak;
+  let nextLastDate = profile.lastWorkoutDate;
 
   if (completedDailyCircuit) {
     const today = getLocalDateKey();
-    if (prev.lastWorkoutDate !== today) {
+    if (profile.lastWorkoutDate !== today) {
       const yesterdayDate = new Date();
       yesterdayDate.setDate(yesterdayDate.getDate() - 1);
       const yesterday = getLocalDateKey(yesterdayDate);
-      nextStreak = prev.lastWorkoutDate === yesterday ? prev.dailyStreak + 1 : 1;
+      nextStreak = profile.lastWorkoutDate === yesterday ? profile.dailyStreak + 1 : 1;
       nextLastDate = today;
     } else if (nextStreak === 0) {
       nextStreak = 1;
     }
   }
 
-  const nextStorage: LabStorage = {
-    ...prev,
-    version: 4,
+  const nextProfile: ProfileTrainingData = {
+    ...profile,
     adaptiveTiers: nextTiers,
     adaptiveSpeedFactors: nextSpeedFactors,
     adaptivePrecisionFactors: nextPrecisionFactors,
     axisCalibrations: nextCalibrations,
     personalBests: isNewBest
-      ? { ...prev.personalBests, [session.drillId]: savedSession }
-      : prev.personalBests,
-    sessions: [savedSession, ...prev.sessions].slice(0, 120),
+      ? { ...profile.personalBests, [session.drillId]: savedSession }
+      : profile.personalBests,
+    sessions: [savedSession, ...profile.sessions].slice(0, 120),
     dailyStreak: nextStreak,
     lastWorkoutDate: nextLastDate,
-    totalTrainingSeconds: prev.totalTrainingSeconds + session.durationSec,
+    totalTrainingSeconds: profile.totalTrainingSeconds + session.durationSec,
+  };
+
+  const nextStorage: LabStorage = {
+    ...prev,
+    version: 5,
+    profiles: {
+      ...prev.profiles,
+      [activeId]: nextProfile,
+    },
   };
 
   saveLabStorage(nextStorage);
   return { nextStorage, isNewBest };
 }
 
-export function exportSessionsAsCsv(sessions: SessionRecord[]): string {
+export function exportSessionsAsCsv(
+  sessions: SessionRecord[],
+  profileId: InputProfileId = 'vertical_mouse'
+): string {
   const headers = [
     'timestamp',
+    'profile',
     'mode',
     'drill',
     'tier_start',
@@ -572,6 +751,7 @@ export function exportSessionsAsCsv(sessions: SessionRecord[]): string {
       : 0;
     return [
       s.timestamp,
+      s.inputProfileId ?? profileId,
       s.mode,
       s.drillId,
       s.tierStart,

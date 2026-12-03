@@ -8,6 +8,12 @@ export type DrillId =
   | 'drag_lasso'
   | 'scroll_thumb';
 
+export type InputProfileId =
+  | 'vertical_mouse'
+  | 'standard_mouse'
+  | 'gyro_controller'
+  | 'trackball_touch';
+
 export type AppView = 'workout' | 'studio' | 'biomechanics' | 'progress';
 
 export type DrillRunState = 'idle' | 'countdown' | 'running' | 'paused' | 'summary';
@@ -18,7 +24,7 @@ export interface DrillConfig {
   drillId: DrillId;
   adaptiveMode: boolean;
   tier: number; // 1 to 10
-  durationSec: number; // 20 to 90
+  durationSec: number; // 20 to 60
   speedFactor: number; // 0.5 to 2.0 multiplier (Tempo)
   precisionFactor: number; // 0.5 to 2.0 multiplier (Tightness)
 }
@@ -49,6 +55,7 @@ export interface LiveMetrics {
 export interface SessionRecord {
   id: string;
   timestamp: string;
+  inputProfileId?: InputProfileId;
   mode: 'daily' | 'freeplay';
   drillId: DrillId;
   tierStart: number;
@@ -84,8 +91,7 @@ export interface DailyCircuitStage {
   result?: SessionRecord;
 }
 
-export interface LabStorage {
-  version: number;
+export interface ProfileTrainingData {
   adaptiveTiers: Record<DrillId, number>;
   adaptiveSpeedFactors: Record<DrillId, number>;
   adaptivePrecisionFactors: Record<DrillId, number>;
@@ -97,6 +103,20 @@ export interface LabStorage {
   totalTrainingSeconds: number;
   preferredDurationSec: number;
   selectedRadarAxes: DrillId[];
+}
+
+export interface LabStorage {
+  version: number;
+  activeProfileId: InputProfileId;
+  profiles: Record<InputProfileId, ProfileTrainingData>;
+}
+
+export interface InputProfileMetadata {
+  id: InputProfileId;
+  label: string;
+  shortLabel: string;
+  ergonomicFocus: string;
+  supportedDrills: DrillId[];
 }
 
 export interface DrillMetadata {

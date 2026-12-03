@@ -1,5 +1,19 @@
 import React, { useState } from 'react';
-import { BookOpen, Info, Pause, Play, RotateCcw } from 'lucide-react';
+import {
+  Anchor,
+  ArrowUpDown,
+  BookOpen,
+  Crosshair,
+  Info,
+  Lasso,
+  MousePointerClick,
+  Pause,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  Spline,
+  Target,
+} from 'lucide-react';
 import type {
   DailyCircuitStage,
   DrillConfig,
@@ -13,6 +27,7 @@ interface ControlRailProps {
   mode: 'daily' | 'freeplay';
   config: DrillConfig;
   runState: DrillRunState;
+  supportedDrills?: DrillId[];
   circuitStages?: DailyCircuitStage[];
   activeStageIndex?: number;
   onSelectDrill: (drillId: DrillId) => void;
@@ -23,10 +38,22 @@ interface ControlRailProps {
   onReset: () => void;
 }
 
+const DRILL_ICONS: Record<DrillId, React.FC<{ className?: string }>> = {
+  path: Spline,
+  pursuit: Crosshair,
+  dexterity: Target,
+  double_tap: MousePointerClick,
+  stability: Anchor,
+  micro_slot: SlidersHorizontal,
+  drag_lasso: Lasso,
+  scroll_thumb: ArrowUpDown,
+};
+
 export const ControlRail: React.FC<ControlRailProps> = ({
   mode,
   config,
   runState,
+  supportedDrills = ALL_DRILL_ORDER,
   circuitStages,
   activeStageIndex = 0,
   onSelectDrill,
@@ -42,49 +69,59 @@ export const ControlRail: React.FC<ControlRailProps> = ({
   const [showGuide, setShowGuide] = useState(false);
 
   return (
-    <aside className="w-full lg:w-[320px] shrink-0 bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-5 flex flex-col justify-between gap-5 transition-colors">
-      <div className="space-y-5">
-        {/* Mode / Drill Header */}
-        <div>
-          <div className="flex items-center justify-between text-xs text-[var(--ea-text-muted)] mb-1">
-            <span>{mode === 'daily' ? 'Guided Daily Circuit' : 'Freeplay Drill Studio'}</span>
-            <span>{meta.biomechanicalFocus}</span>
+    <aside className="w-full lg:w-[296px] shrink-0 lg:h-full bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-4 flex flex-col justify-between gap-3 overflow-y-auto transition-colors">
+      <div className="space-y-3.5">
+        {/* Drill Header (clean, no redundant studio label or verbose paragraph) */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[var(--ea-text)] leading-tight truncate">
+              {meta.shortName}
+            </h2>
+            <span className="block text-[11px] text-[var(--ea-text-muted)] truncate mt-0.5">
+              {meta.biomechanicalFocus}
+            </span>
           </div>
-          <h2 className="text-lg font-semibold text-[var(--ea-text)] leading-snug">
-            {meta.name}
-          </h2>
-          <p className="text-xs text-[var(--ea-text-secondary)] mt-1.5 leading-relaxed">
-            {meta.instruction}
-          </p>
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ea-accent)] hover:opacity-85 cursor-pointer"
+            title={showGuide ? 'Hide Visual Guide' : 'Show Visual Guide'}
+            aria-expanded={showGuide}
+            className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+              showGuide
+                ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
+                : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)]'
+            }`}
           >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{showGuide ? 'Hide Visual Guide' : 'Show Visual Guide'}</span>
+            <BookOpen className="w-3 h-3" />
+            <span>Guide</span>
           </button>
-          {showGuide && (
-            <div className="mt-3 pt-3 border-t border-[var(--ea-border)]">
-              <DrillVisualGuide drillId={config.drillId} compact />
-            </div>
-          )}
         </div>
 
-        {/* Daily Stage Stepper OR Freeplay Drill Selector */}
+        {showGuide && (
+          <div className="pt-2.5 border-t border-[var(--ea-border)]">
+            <DrillVisualGuide drillId={config.drillId} compact />
+          </div>
+        )}
+
+        {/* Daily Stage Stepper OR Compact Icon Exercise Selector */}
         {mode === 'daily' && circuitStages ? (
-          <div className="border-t border-[var(--ea-border)] pt-4">
-            <p className="text-xs font-medium text-[var(--ea-text-secondary)] mb-2.5">
-              Circuit Progression ({activeStageIndex + 1} of {circuitStages.length})
-            </p>
-            <div className="space-y-1.5">
+          <div className="border-t border-[var(--ea-border)] pt-3">
+            <div className="flex items-center justify-between text-[11px] text-[var(--ea-text-muted)] mb-2">
+              <span className="font-medium text-[var(--ea-text-secondary)]">
+                Daily Circuit
+              </span>
+              <span className="font-mono tabular-nums">
+                {activeStageIndex + 1} / {circuitStages.length}
+              </span>
+            </div>
+            <div className="space-y-1">
               {circuitStages.map((stage, idx) => {
                 const sMeta = DRILL_CATALOG[stage.drillId];
                 const isCurrent = idx === activeStageIndex;
                 return (
                   <div
                     key={stage.drillId}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs border ${
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs border ${
                       isCurrent
                         ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)] font-medium'
                         : stage.completed
@@ -106,59 +143,69 @@ export const ControlRail: React.FC<ControlRailProps> = ({
             </div>
           </div>
         ) : (
-          <div className="border-t border-[var(--ea-border)] pt-4">
-            <label className="block text-xs font-medium text-[var(--ea-text-secondary)] mb-2">
-              Exercise Module
-            </label>
-            <div className="grid grid-cols-1 gap-1.5">
-              {ALL_DRILL_ORDER.map((id) => {
+          <div className="border-t border-[var(--ea-border)] pt-3">
+            <div className="flex items-center justify-between text-[11px] mb-2">
+              <span className="font-medium text-[var(--ea-text-secondary)]">
+                Exercise Module
+              </span>
+              <span className="font-mono text-[var(--ea-text-muted)]">
+                {supportedDrills.length} active
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Exercise module selector"
+              className="grid grid-cols-4 gap-1.5"
+            >
+              {supportedDrills.map((id) => {
                 const item = DRILL_CATALOG[id];
+                const Icon = DRILL_ICONS[id];
                 const active = config.drillId === id;
                 return (
                   <button
                     key={id}
                     type="button"
                     disabled={isLocked}
+                    title={item.name}
+                    aria-label={item.name}
+                    aria-pressed={active}
                     onClick={() => onSelectDrill(id)}
-                    className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-between border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                    className={`h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                       active
                         ? 'bg-[var(--ea-accent)] text-[var(--ea-accent-fg)] border-[var(--ea-accent)]'
                         : 'bg-[var(--ea-surface-alt)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
                     }`}
                   >
-                    <span className="truncate">{item.shortName}</span>
-                    <span
-                      className={`text-[11px] font-normal truncate ml-2 ${
-                        active ? 'opacity-80' : 'text-[var(--ea-text-muted)]'
-                      }`}
-                    >
-                      {item.primaryMetricLabel}
-                    </span>
+                    <Icon className="w-4 h-4" />
                   </button>
                 );
               })}
             </div>
+            <div className="mt-2 flex items-center justify-between text-xs">
+              <span className="font-medium text-[var(--ea-text)] truncate">
+                {meta.name}
+              </span>
+              <span className="text-[11px] text-[var(--ea-text-muted)] shrink-0 ml-2">
+                {meta.primaryMetricLabel}
+              </span>
+            </div>
           </div>
         )}
 
-        {/* Calibration Parameters */}
-        <div className="border-t border-[var(--ea-border)] pt-4 space-y-4">
+        {/* Compact Calibration Parameters */}
+        <div className="border-t border-[var(--ea-border)] pt-3 space-y-2.5">
           <div className="flex items-center justify-between">
-            <div>
-              <span className="block text-xs font-medium text-[var(--ea-text)]">
-                Adaptive Auto-Scale
-              </span>
-              <span className="block text-[11px] text-[var(--ea-text-muted)]">
-                Ramps tier (1–10), then Tempo &amp; Tightness to 2.0x
-              </span>
-            </div>
+            <span className="text-xs font-medium text-[var(--ea-text)]">
+              Adaptive Auto-Scale
+            </span>
             <button
               type="button"
               role="switch"
+              aria-label="Toggle adaptive auto-scale"
               aria-checked={config.adaptiveMode}
               disabled={isLocked}
               onClick={() => onUpdateConfig({ adaptiveMode: !config.adaptiveMode })}
-              className={`w-10 h-5 rounded-full transition-colors p-0.5 cursor-pointer disabled:opacity-50 ${
+              className={`w-9 h-5 rounded-full transition-colors p-0.5 cursor-pointer disabled:opacity-50 ${
                 config.adaptiveMode
                   ? 'bg-[var(--ea-accent)]'
                   : 'bg-[var(--ea-border)]'
@@ -167,82 +214,67 @@ export const ControlRail: React.FC<ControlRailProps> = ({
               <span
                 className={`block w-4 h-4 rounded-full transition-transform ${
                   config.adaptiveMode
-                    ? 'translate-x-5 bg-[var(--ea-accent-fg)]'
+                    ? 'translate-x-4 bg-[var(--ea-accent-fg)]'
                     : 'translate-x-0 bg-[var(--ea-surface)]'
                 }`}
               />
             </button>
           </div>
 
-          {/* Starting Tier */}
-          <div>
-            <div className="flex items-center justify-between text-xs mb-1">
-              <label
-                htmlFor="tier-slider"
-                className="font-medium text-[var(--ea-text-secondary)]"
-              >
-                Starting Tier
-              </label>
-              <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
-                Tier {config.tier} / 10
-              </span>
-            </div>
-            <input
-              id="tier-slider"
-              type="range"
-              min={1}
-              max={10}
-              step={1}
-              disabled={isLocked}
-              value={Math.min(10, config.tier)}
-              onChange={(e) => onUpdateConfig({ tier: Number(e.target.value) })}
-              className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
-            />
-            <p className="text-[11px] text-[var(--ea-text-muted)] mt-1 leading-snug">
-              {mode === 'freeplay'
-                ? 'Levels span 1–10. Past Tier 10, Adaptive Auto-Scale boosts Tempo & Tightness automatically up to 2.0x (or tune 0.5x–2.0x below).'
-                : `Running at ${config.speedFactor.toFixed(1)}x Tempo / ${config.precisionFactor.toFixed(1)}x Tightness. Past Tier 10, streaks keep scaling both toward 2.0x.`}
-            </p>
-          </div>
-
-          {/* Duration */}
-          <div>
-            <div className="flex items-center justify-between text-xs mb-1">
-              <label
-                htmlFor="duration-slider"
-                className="font-medium text-[var(--ea-text-secondary)]"
-              >
-                Drill Duration
-              </label>
-              <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
-                {config.durationSec} s
-              </span>
-            </div>
-            <input
-              id="duration-slider"
-              type="range"
-              min={20}
-              max={60}
-              step={5}
-              disabled={isLocked}
-              value={config.durationSec}
-              onChange={(e) => onUpdateConfig({ durationSec: Number(e.target.value) })}
-              className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
-            />
-          </div>
-
-          {/* Speed & Precision Fine-Tuning (Freeplay) */}
-          {mode === 'freeplay' && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-[var(--ea-text-secondary)]">
-                  Difficulty Modifiers
-                </span>
-                <span className="text-[var(--ea-text-muted)]">
-                  Easier &lt; 1.0x &lt; Harder
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between text-[11px] mb-1">
+                <label
+                  htmlFor="tier-slider"
+                  className="font-medium text-[var(--ea-text-secondary)]"
+                >
+                  Tier
+                </label>
+                <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
+                  T{config.tier}/10
                 </span>
               </div>
+              <input
+                id="tier-slider"
+                type="range"
+                min={1}
+                max={10}
+                step={1}
+                disabled={isLocked}
+                value={Math.min(10, config.tier)}
+                onChange={(e) => onUpdateConfig({ tier: Number(e.target.value) })}
+                className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
+              />
+            </div>
 
+            <div>
+              <div className="flex items-center justify-between text-[11px] mb-1">
+                <label
+                  htmlFor="duration-slider"
+                  className="font-medium text-[var(--ea-text-secondary)]"
+                >
+                  Duration
+                </label>
+                <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
+                  {config.durationSec}s
+                </span>
+              </div>
+              <input
+                id="duration-slider"
+                type="range"
+                min={20}
+                max={60}
+                step={5}
+                disabled={isLocked}
+                value={config.durationSec}
+                onChange={(e) => onUpdateConfig({ durationSec: Number(e.target.value) })}
+                className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
+              />
+            </div>
+          </div>
+
+          {mode === 'freeplay' ? (
+            <div className="space-y-2">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between text-[11px] mb-1">
@@ -260,10 +292,10 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                             : 'text-[var(--ea-text-muted)] hover:text-[var(--ea-text)]'
                         }`}
                       >
-                        <Info className="w-3.5 h-3.5" />
+                        <Info className="w-3 h-3" />
                       </button>
                     </span>
-                    <span className="font-mono tabular-nums text-[var(--ea-text)]">
+                    <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
                       {config.speedFactor.toFixed(1)}x
                     </span>
                   </div>
@@ -280,17 +312,6 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                     }
                     className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
                   />
-                  <div className="flex items-center justify-between text-[10px] text-[var(--ea-text-muted)] mt-0.5">
-                    <span>Easier</span>
-                    <span className="font-mono text-[var(--ea-text-secondary)]">
-                      {config.speedFactor < 0.99
-                        ? 'Relaxed'
-                        : config.speedFactor > 1.01
-                        ? 'Harder'
-                        : 'Standard'}
-                    </span>
-                    <span>Harder</span>
-                  </div>
                 </div>
 
                 <div>
@@ -311,10 +332,10 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                             : 'text-[var(--ea-text-muted)] hover:text-[var(--ea-text)]'
                         }`}
                       >
-                        <Info className="w-3.5 h-3.5" />
+                        <Info className="w-3 h-3" />
                       </button>
                     </span>
-                    <span className="font-mono tabular-nums text-[var(--ea-text)]">
+                    <span className="font-mono tabular-nums text-[var(--ea-text)] font-semibold">
                       {config.precisionFactor.toFixed(1)}x
                     </span>
                   </div>
@@ -331,51 +352,33 @@ export const ControlRail: React.FC<ControlRailProps> = ({
                     }
                     className="w-full accent-[var(--ea-accent)] cursor-pointer disabled:opacity-50"
                   />
-                  <div className="flex items-center justify-between text-[10px] text-[var(--ea-text-muted)] mt-0.5">
-                    <span>Easier</span>
-                    <span className="font-mono text-[var(--ea-text-secondary)]">
-                      {config.precisionFactor < 0.99
-                        ? 'Wider'
-                        : config.precisionFactor > 1.01
-                        ? 'Tighter'
-                        : 'Standard'}
-                    </span>
-                    <span>Harder</span>
-                  </div>
                 </div>
               </div>
 
               {activeInfo && (
-                <div className="p-2.5 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] text-[11px] text-[var(--ea-text-secondary)] leading-relaxed">
-                  {activeInfo === 'tempo' ? (
-                    <>
-                      <strong className="text-[var(--ea-text)]">
-                        Tempo ({config.speedFactor.toFixed(1)}x · 0.5x–2.0x):
-                      </strong>{' '}
-                      Controls drill pacing speed, target velocity, cadence windows, and trial timers across all 8 drills. Automatically ramps past Tier 10 when Adaptive Auto-Scale is on.
-                    </>
-                  ) : (
-                    <>
-                      <strong className="text-[var(--ea-text)]">
-                        Tightness ({config.precisionFactor.toFixed(1)}x · 0.5x–2.0x):
-                      </strong>{' '}
-                      Controls spatial margin—narrows corridors, target rings, double-tap slip halos, slot notches, dock bays, and scroll bands. Automatically ramps past Tier 10 toward 100% Calibration Mastery.
-                    </>
-                  )}
+                <div className="p-2 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] text-[11px] text-[var(--ea-text-secondary)] leading-snug">
+                  {activeInfo === 'tempo'
+                    ? `Tempo (${config.speedFactor.toFixed(1)}x · 0.5–2.0x): Pacing speed, target velocity, and trial timers. Auto-scales past Tier 10.`
+                    : `Tightness (${config.precisionFactor.toFixed(1)}x · 0.5–2.0x): Spatial margin—narrows targets, corridors, and notches. Auto-scales past Tier 10.`}
                 </div>
               )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between text-[11px] font-mono text-[var(--ea-text-muted)] pt-0.5">
+              <span>Tempo {config.speedFactor.toFixed(1)}x</span>
+              <span>Tightness {config.precisionFactor.toFixed(1)}x</span>
             </div>
           )}
         </div>
       </div>
 
       {/* Action Footer */}
-      <div className="border-t border-[var(--ea-border)] pt-4 flex items-center gap-2">
+      <div className="border-t border-[var(--ea-border)] pt-3 flex items-center gap-2">
         {runState === 'idle' || runState === 'summary' ? (
           <button
             type="button"
             onClick={onStart}
-            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Play className="w-4 h-4" />
             <span>Start Drill</span>
@@ -384,7 +387,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
           <button
             type="button"
             onClick={onPause}
-            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--ea-text)] bg-[var(--ea-surface-alt)] hover:opacity-90 border border-[var(--ea-border)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-[var(--ea-text)] bg-[var(--ea-surface-alt)] hover:opacity-90 border border-[var(--ea-border)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Pause className="w-4 h-4" />
             <span>Pause</span>
@@ -393,7 +396,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
           <button
             type="button"
             onClick={onResume}
-            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-[var(--ea-accent-fg)] bg-[var(--ea-accent)] hover:bg-[var(--ea-accent-hover)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Play className="w-4 h-4" />
             <span>Resume</span>
@@ -402,7 +405,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
           <button
             type="button"
             disabled
-            className="flex-1 px-4 py-2.5 text-sm font-medium text-[var(--ea-text-muted)] bg-[var(--ea-surface-alt)] rounded-lg"
+            className="flex-1 px-4 py-2 text-sm font-medium text-[var(--ea-text-muted)] bg-[var(--ea-surface-alt)] rounded-lg"
           >
             Starting...
           </button>
@@ -413,7 +416,7 @@ export const ControlRail: React.FC<ControlRailProps> = ({
           onClick={onReset}
           title="Reset Drill"
           aria-label="Reset Drill"
-          className="p-2.5 text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-lg transition-colors cursor-pointer"
+          className="p-2 text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-lg transition-colors cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>

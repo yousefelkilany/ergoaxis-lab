@@ -2,10 +2,12 @@ import React from 'react';
 import { ArrowRight, Play } from 'lucide-react';
 import type { DrillId, LabStorage } from '../types/ergo';
 import {
-  ALL_DRILL_ORDER,
   DRILL_CATALOG,
+  getActiveProfileData,
   getAxisMasteryMap,
   getPolygonShapeLabel,
+  getSupportedDrillsForProfile,
+  INPUT_PROFILE_CATALOG,
   sanitizeSelectedRadarAxes,
   selectSmartDailyCircuitDrills,
 } from '../utils/storage';
@@ -24,14 +26,21 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
   onOpenFreeplayDrill,
   onChangeRadarAxes,
 }) => {
+  const profileData = getActiveProfileData(storage);
+  const profileMeta = INPUT_PROFILE_CATALOG[storage.activeProfileId];
+  const supportedDrills = getSupportedDrillsForProfile(storage.activeProfileId);
+
   const todaysFive = selectSmartDailyCircuitDrills(storage);
   const todaysFiveSet = new Set(todaysFive);
 
-  const tierValues = ALL_DRILL_ORDER.map((id) => storage.adaptiveTiers[id] ?? 2);
+  const tierValues = supportedDrills.map((id) => profileData.adaptiveTiers[id] ?? 2);
   const avgTier =
     tierValues.reduce((sum, v) => sum + v, 0) / Math.max(1, tierValues.length);
-  const masteryMap = getAxisMasteryMap(storage.axisCalibrations);
-  const activeAxes = sanitizeSelectedRadarAxes(storage.selectedRadarAxes);
+  const masteryMap = getAxisMasteryMap(profileData.axisCalibrations);
+  const activeAxes = sanitizeSelectedRadarAxes(
+    profileData.selectedRadarAxes,
+    supportedDrills
+  );
   const shapeLabel = getPolygonShapeLabel(activeAxes.length);
 
   const selectedMasteryValues = activeAxes.map((id) => masteryMap[id] ?? 0);
@@ -39,7 +48,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
     selectedMasteryValues.reduce((sum, v) => sum + v, 0) /
     Math.max(1, selectedMasteryValues.length);
 
-  const totalMinutes = Math.round(storage.totalTrainingSeconds / 60);
+  const totalMinutes = Math.round(profileData.totalTrainingSeconds / 60);
   const estimatedCircuitMinutes = Math.ceil(
     todaysFive.reduce(
       (sum, id) => sum + DRILL_CATALOG[id].defaultDurationSec,
@@ -53,19 +62,23 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
       <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ea-text-muted)]">
-            <span>Guided Ergonomic Adaptation</span>
+            <span className="font-medium text-[var(--ea-accent)]">
+              {profileMeta.label}
+            </span>
             <span aria-hidden="true">·</span>
-            <span>Smart 5-of-8 Circuit</span>
+            <span>
+              Smart {todaysFive.length}-of-{supportedDrills.length} Circuit
+            </span>
             <span aria-hidden="true">·</span>
             <span>~{estimatedCircuitMinutes} min</span>
           </div>
 
           <h1 className="text-3xl lg:text-4xl font-bold text-[var(--ea-text)] tracking-tight text-balance">
-            Build vertical-mouse speed and click stability without lateral drift.
+            Build pointer speed and actuation stability without drift.
           </h1>
 
           <p className="text-base text-[var(--ea-text-secondary)] leading-relaxed max-w-2xl">
-            Vertical mice rotate your forearm into a neutral handshake grip, shifting cursor sweeps to your elbow pivot and clicks into a sideways thumb-brace motion. Run today&apos;s adaptive 5-drill mix—prioritized by your lowest-mastery skills—or isolate any of the 8 drills in Freeplay Studio.
+            Active profile focus: {profileMeta.ergonomicFocus}. Run today&apos;s adaptive {todaysFive.length}-drill mix—prioritized by your lowest-mastery skills—or practice any of the {supportedDrills.length} supported drills individually.
           </p>
 
           <div className="pt-1 text-xs font-mono text-[var(--ea-text-muted)]">
@@ -87,7 +100,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
               onClick={() => onOpenFreeplayDrill(todaysFive[0] ?? 'path')}
               className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[var(--ea-text)] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] hover:opacity-90 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <span>Open Freeplay Studio</span>
+              <span>Practice Single Drill</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -97,11 +110,12 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
           <RadarChart
             values={masteryMap}
             selectedAxes={activeAxes}
+            allowedDrills={supportedDrills}
             size={256}
           />
           <div className="text-center">
             <p className="text-xs font-mono text-[var(--ea-text-muted)]">
-              {shapeLabel} Calibration Profile ({selectedMeanMastery.toFixed(0)}% Mean Mastery)
+              {shapeLabel} Profile · {profileMeta.shortLabel} ({selectedMeanMastery.toFixed(0)}% Mean Mastery)
             </p>
             <p className="text-[11px] text-[var(--ea-text-muted)] mt-0.5">
               Weighted by Tier (1–10) × Tempo × Tightness (0.5x–2.0x) · T10 @ 1.0x/1.0x = 50%
@@ -111,6 +125,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
             <RadarAxisSelector
               selectedAxes={activeAxes}
               todaysFive={todaysFive}
+              allowedDrills={supportedDrills}
               onChangeAxes={onChangeRadarAxes}
             />
           </div>
@@ -128,7 +143,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
           </span>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="text-2xl font-bold font-mono tabular-nums text-[var(--ea-text)]">
-              {storage.dailyStreak}
+              {profileData.dailyStreak}
             </span>
             <span className="text-xs font-mono text-[var(--ea-text-muted)]">days</span>
           </div>
@@ -154,7 +169,7 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
           </span>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="text-2xl font-bold font-mono tabular-nums text-[var(--ea-text)]">
-              {storage.sessions.length}
+              {profileData.sessions.length}
             </span>
             <span className="text-xs font-mono text-[var(--ea-text-muted)]">runs</span>
           </div>
@@ -173,24 +188,26 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Full 8-Drill Curriculum */}
+      {/* Supported Drill Curriculum */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-xl font-semibold text-[var(--ea-text)]">
-              8-Drill Ergonomic Curriculum
+              {supportedDrills.length}-Drill {profileMeta.label} Curriculum
             </h2>
             <p className="text-sm text-[var(--ea-text-secondary)] mt-0.5">
-              Today&apos;s Daily Circuit automatically selects 5 drills prioritizing your lowest calibrated mastery; practice any drill individually below.
+              Today&apos;s Daily Circuit selects {todaysFive.length} drills prioritizing your lowest calibrated mastery; hardware-specific drills adapt to your active profile.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {ALL_DRILL_ORDER.map((id, index) => {
+          {supportedDrills.map((id, index) => {
             const meta = DRILL_CATALOG[id];
-            const best = storage.personalBests[id];
-            const tier = storage.adaptiveTiers[id];
+            const best = profileData.personalBests[id];
+            const tier = profileData.adaptiveTiers[id];
+            const sf = profileData.adaptiveSpeedFactors?.[id] ?? 1;
+            const pf = profileData.adaptivePrecisionFactors?.[id] ?? 1;
             const dailyStageIdx = todaysFive.indexOf(id);
             const isQueuedToday = todaysFiveSet.has(id);
 
@@ -210,12 +227,8 @@ export const DailyOverviewView: React.FC<DailyOverviewViewProps> = ({
                     </span>
                     <span className="font-mono tabular-nums text-[var(--ea-text-secondary)] shrink-0">
                       T{tier}
-                      {tier >= 10 &&
-                      ((storage.adaptiveSpeedFactors?.[id] ?? 1) > 1 ||
-                        (storage.adaptivePrecisionFactors?.[id] ?? 1) > 1)
-                        ? ` (${(storage.adaptiveSpeedFactors[id] ?? 1).toFixed(1)}/${(
-                            storage.adaptivePrecisionFactors[id] ?? 1
-                          ).toFixed(1)})`
+                      {tier >= 10 && (sf > 1 || pf > 1)
+                        ? ` (${sf.toFixed(1)}/${pf.toFixed(1)})`
                         : ''}{' '}
                       · {masteryMap[id].toFixed(0)}%
                     </span>

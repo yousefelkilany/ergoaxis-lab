@@ -11,15 +11,17 @@ import {
 interface RadarChartProps {
   values: Record<DrillId, number>; // 0 to 100 calibrated mastery %
   selectedAxes?: DrillId[];
+  allowedDrills?: DrillId[];
   size?: number;
 }
 
 export const RadarChart: React.FC<RadarChartProps> = ({
   values,
   selectedAxes,
+  allowedDrills = ALL_DRILL_ORDER,
   size = 264,
 }) => {
-  const axes = sanitizeSelectedRadarAxes(selectedAxes ?? ALL_DRILL_ORDER);
+  const axes = sanitizeSelectedRadarAxes(selectedAxes ?? allowedDrills, allowedDrills);
   const shapeLabel = getPolygonShapeLabel(axes.length);
   const cx = size / 2;
   const cy = size / 2;
@@ -50,7 +52,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({
       viewBox={`0 0 ${size} ${size}`}
       className="mx-auto overflow-visible"
       role="img"
-      aria-label={`${shapeLabel} vertical mouse skill calibration mastery radar across ${axes.length} axes (0 to 100 percent)`}
+      aria-label={`${shapeLabel} skill calibration mastery radar across ${axes.length} axes (0 to 100 percent)`}
     >
       {/* Concentric N-gon grid (20% increments up to 100%) */}
       {levels.map((lvl) => {
@@ -156,18 +158,20 @@ export const RadarChart: React.FC<RadarChartProps> = ({
 interface RadarAxisSelectorProps {
   selectedAxes: DrillId[];
   todaysFive: DrillId[];
+  allowedDrills?: DrillId[];
   onChangeAxes: (next: DrillId[]) => void;
 }
 
 export const RadarAxisSelector: React.FC<RadarAxisSelectorProps> = ({
   selectedAxes,
   todaysFive,
+  allowedDrills = ALL_DRILL_ORDER,
   onChangeAxes,
 }) => {
-  const active = sanitizeSelectedRadarAxes(selectedAxes);
+  const active = sanitizeSelectedRadarAxes(selectedAxes, allowedDrills);
   const shapeLabel = getPolygonShapeLabel(active.length);
   const atMin = active.length <= MIN_RADAR_AXES;
-  const isAllEight = active.length === ALL_DRILL_ORDER.length;
+  const isAllAllowed = active.length === allowedDrills.length;
   const isTodaysFive =
     active.length === todaysFive.length &&
     todaysFive.every((id) => active.includes(id));
@@ -178,7 +182,7 @@ export const RadarAxisSelector: React.FC<RadarAxisSelectorProps> = ({
       if (atMin) return;
       onChangeAxes(active.filter((x) => x !== id));
     } else {
-      const next = ALL_DRILL_ORDER.filter((x) => x === id || active.includes(x));
+      const next = allowedDrills.filter((x) => x === id || active.includes(x));
       onChangeAxes(next);
     }
   };
@@ -187,31 +191,31 @@ export const RadarAxisSelector: React.FC<RadarAxisSelectorProps> = ({
     <div className="w-full space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-mono text-[var(--ea-text-secondary)]">
-          {shapeLabel} · {active.length} of {ALL_DRILL_ORDER.length} Axes
+          {shapeLabel} · {active.length} of {allowedDrills.length} Axes
           {atMin ? ' (min 3)' : ''}
         </span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onChangeAxes([...ALL_DRILL_ORDER])}
+            onClick={() => onChangeAxes([...allowedDrills])}
             className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              isAllEight
+              isAllAllowed
                 ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
                 : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)]'
             }`}
           >
-            All 8
+            All {allowedDrills.length}
           </button>
           <button
             type="button"
-            onClick={() => onChangeAxes(sanitizeSelectedRadarAxes(todaysFive))}
+            onClick={() => onChangeAxes(sanitizeSelectedRadarAxes(todaysFive, allowedDrills))}
             className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isTodaysFive
                 ? 'bg-[var(--ea-accent-soft)] border-[var(--ea-accent-border)] text-[var(--ea-text)]'
                 : 'bg-[var(--ea-surface-alt)] border-[var(--ea-border)] text-[var(--ea-text-secondary)] hover:text-[var(--ea-text)]'
             }`}
           >
-            Today&apos;s 5
+            Today&apos;s {todaysFive.length}
           </button>
         </div>
       </div>
@@ -221,7 +225,7 @@ export const RadarAxisSelector: React.FC<RadarAxisSelectorProps> = ({
         aria-label="Select calibration polygon drills"
         className="flex flex-wrap justify-center gap-1.5"
       >
-        {ALL_DRILL_ORDER.map((id) => {
+        {allowedDrills.map((id) => {
           const isSelected = active.includes(id);
           const lockedMin = isSelected && atMin;
           return (

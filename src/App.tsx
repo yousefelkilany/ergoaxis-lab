@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Disc, Gamepad2, Mouse, MousePointer } from 'lucide-react';
 import { BiomechanicsView } from './components/BiomechanicsView';
 import { ControlRail } from './components/ControlRail';
 import { DailyOverviewView } from './components/DailyOverviewView';
 import { DrillCanvas } from './components/DrillCanvas';
 import { ProgressView } from './components/ProgressView';
 import { SessionSummaryPanel } from './components/SessionSummaryPanel';
-import { TelemetryStrip } from './components/TelemetryStrip';
 import { ThemeBar } from './components/ThemeBar';
 import { TopBar } from './components/TopBar';
 import type {
@@ -15,15 +14,20 @@ import type {
   DrillConfig,
   DrillId,
   DrillRunState,
+  InputProfileId,
   LabStorage,
   LiveMetrics,
   SessionRecord,
 } from './types/ergo';
 import {
-  createDefaultStorage,
   DRILL_CATALOG,
+  getActiveProfileData,
+  getSupportedDrillsForProfile,
+  INPUT_PROFILE_CATALOG,
+  INPUT_PROFILE_ORDER,
   loadLabStorage,
   recordSessionResult,
+  resetActiveProfileData,
   sanitizeSelectedRadarAxes,
   saveLabStorage,
   selectSmartDailyCircuitDrills,
@@ -38,27 +42,13 @@ import {
   type ThemePrefs,
 } from './utils/theme';
 
-const INITIAL_METRICS: LiveMetrics = {
-  accuracyPct: 100,
-  speedPxPerSec: 0,
-  lateralDriftPx: 0,
-  throughputBitsPerSec: 0,
-  hits: 0,
-  misses: 0,
-  currentStreak: 0,
-  bestStreak: 0,
-  liveTier: 2,
-  liveSpeedFactor: 1.0,
-  livePrecisionFactor: 1.0,
-  statusTone: 'nominal',
-  statusLabel: 'Ready',
-  timeRemainingSec: 35,
-  progressPct: 0,
-  cursorX: 0,
-  cursorY: 0,
-  sparkline: [],
-  subMetricLabel: 'Stage',
-  subMetricValue: 'Standby',
+const NOOP_LIVE_METRICS = (_metrics: LiveMetrics) => {};
+
+const PROFILE_ICONS: Record<InputProfileId, React.FC<{ className?: string }>> = {
+  vertical_mouse: Mouse,
+  standard_mouse: MousePointer,
+  gyro_controller: Gamepad2,
+  trackball_touch: Disc,
 };
 
 function buildInitialStages(storage: LabStorage): DailyCircuitStage[] {
@@ -104,6 +94,9 @@ export default function App() {
     setThemePrefs({ mode: 'dark', darkPalette });
   };
 
+  const activeProfile = getActiveProfileData(storage);
+  const supportedDrills = getSupportedDrillsForProfile(storage.activeProfileId);
+
   // Circuit vs. Freeplay state
   const [circuitModeActive, setCircuitModeActive] = useState(false);
   const [circuitStages, setCircuitStages] = useState<DailyCircuitStage[]>(() =>
@@ -112,18 +105,20 @@ export default function App() {
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const [circuitFinished, setCircuitFinished] = useState(false);
 
-  const [config, setConfig] = useState<DrillConfig>(() => ({
-    drillId: 'path',
-    adaptiveMode: true,
-    tier: storage.adaptiveTiers.path,
-    durationSec: DRILL_CATALOG.path.defaultDurationSec,
-    speedFactor: storage.adaptiveSpeedFactors.path ?? 1.0,
-    precisionFactor: storage.adaptivePrecisionFactors.path ?? 1.0,
-  }));
+  const [config, setConfig] = useState<DrillConfig>(() => {
+    const firstId = supportedDrills[0] ?? 'path';
+    return {
+      drillId: firstId,
+      adaptiveMode: true,
+      tier: activeProfile.adaptiveTiers[firstId],
+      durationSec: DRILL_CATALOG[firstId].defaultDurationSec,
+      speedFactor: activeProfile.adaptiveSpeedFactors[firstId] ?? 1.0,
+      precisionFactor: activeProfile.adaptivePrecisionFactors[firstId] ?? 1.0,
+    };
+  });
 
   const [runState, setRunState] = useState<DrillRunState>('idle');
   const [countdown, setCountdown] = useState(3);
-  const [liveMetrics, setLiveMetrics] = useState<LiveMetrics>(INITIAL_METRICS);
   const [lastResult, setLastResult] = useState<{
     record: SessionRecord;
     isNewBest: boolean;
@@ -150,15 +145,44 @@ export default function App() {
     setRunState('countdown');
   };
 
+  const handleSelectProfile = (profileId: InputProfileId) => {
+    if (runState === 'running' || runState === 'countdown') return;
+    if (profileId === storage.activeProfileId) return;
+
+    const nextStorage: LabStorage = {
+      ...storage,
+      activeProfileId: profileId,
+    };
+    saveLabStorage(nextStorage);
+    setStorage(nextStorage);
+
+    const nextSupported = getSupportedDrillsForProfile(profileId);
+    const nextProfile = getActiveProfileData(nextStorage);
+    const nextDrillId = nextSupported.includes(config.drillId)
+      ? config.drillId
+      : nextSupported[0] ?? 'path';
+
+    setCircuitModeActive(false);
+    setCircuitFinished(false);
+    setCircuitStages(buildInitialStages(nextStorage));
+    setActiveStageIdx(0);
+    setRunState('idle');
+    setLastResult(null);
+    setConfig((prev) => ({
+      ...prev,
+      drillId: nextDrillId,
+      tier: nextProfile.adaptiveTiers[nextDrillId],
+      durationSec: DRILL_CATALOG[nextDrillId].defaultDurationSec,
+      speedFactor: nextProfile.adaptiveSpeedFactors[nextDrillId] ?? 1.0,
+      precisionFactor: nextProfile.adaptivePrecisionFactors[nextDrillId] ?? 1.0,
+    }));
+  };
+
   const handleNavigate = (view: AppView) => {
     if (runState === 'running' || runState === 'countdown') {
       setRunState('paused');
     }
-    if (view === 'workout') {
-      setCircuitModeActive(false);
-      setCircuitFinished(false);
-      setRunState('idle');
-    } else if (view === 'studio') {
+    if (view === 'workout' || view === 'studio') {
       setCircuitModeActive(false);
       setCircuitFinished(false);
       setRunState('idle');
@@ -169,6 +193,7 @@ export default function App() {
   const handleStartDailyCircuit = () => {
     const freshStages = buildInitialStages(storage);
     const firstDrill = freshStages[0].drillId;
+    const profile = getActiveProfileData(storage);
     setCircuitStages(freshStages);
     setActiveStageIdx(0);
     setCircuitFinished(false);
@@ -177,10 +202,10 @@ export default function App() {
     setConfig({
       drillId: firstDrill,
       adaptiveMode: true,
-      tier: storage.adaptiveTiers[firstDrill],
+      tier: profile.adaptiveTiers[firstDrill],
       durationSec: freshStages[0].durationSec,
-      speedFactor: storage.adaptiveSpeedFactors[firstDrill] ?? 1.0,
-      precisionFactor: storage.adaptivePrecisionFactors[firstDrill] ?? 1.0,
+      speedFactor: profile.adaptiveSpeedFactors[firstDrill] ?? 1.0,
+      precisionFactor: profile.adaptivePrecisionFactors[firstDrill] ?? 1.0,
     });
     setLastResult(null);
     setCountdown(3);
@@ -188,31 +213,36 @@ export default function App() {
   };
 
   const handleOpenFreeplayDrill = (drillId: DrillId) => {
+    const profile = getActiveProfileData(storage);
+    const safeDrill = supportedDrills.includes(drillId)
+      ? drillId
+      : supportedDrills[0] ?? 'path';
     setCircuitModeActive(false);
     setCircuitFinished(false);
     setActiveView('studio');
     setRunState('idle');
     setLastResult(null);
     setConfig({
-      drillId,
+      drillId: safeDrill,
       adaptiveMode: true,
-      tier: storage.adaptiveTiers[drillId],
-      durationSec: DRILL_CATALOG[drillId].defaultDurationSec,
-      speedFactor: storage.adaptiveSpeedFactors[drillId] ?? 1.0,
-      precisionFactor: storage.adaptivePrecisionFactors[drillId] ?? 1.0,
+      tier: profile.adaptiveTiers[safeDrill],
+      durationSec: DRILL_CATALOG[safeDrill].defaultDurationSec,
+      speedFactor: profile.adaptiveSpeedFactors[safeDrill] ?? 1.0,
+      precisionFactor: profile.adaptivePrecisionFactors[safeDrill] ?? 1.0,
     });
   };
 
   const handleSelectStudioDrill = (drillId: DrillId) => {
+    const profile = getActiveProfileData(storage);
     setRunState('idle');
     setLastResult(null);
     setConfig((prev) => ({
       ...prev,
       drillId,
-      tier: storage.adaptiveTiers[drillId],
+      tier: profile.adaptiveTiers[drillId],
       durationSec: DRILL_CATALOG[drillId].defaultDurationSec,
-      speedFactor: storage.adaptiveSpeedFactors[drillId] ?? 1.0,
-      precisionFactor: storage.adaptivePrecisionFactors[drillId] ?? 1.0,
+      speedFactor: profile.adaptiveSpeedFactors[drillId] ?? 1.0,
+      precisionFactor: profile.adaptivePrecisionFactors[drillId] ?? 1.0,
     }));
   };
 
@@ -243,12 +273,13 @@ export default function App() {
         setCircuitFinished(true);
       }
     } else if (config.adaptiveMode) {
+      const nextProfile = getActiveProfileData(nextStorage);
       setConfig((prev) => ({
         ...prev,
-        tier: nextStorage.adaptiveTiers[record.drillId],
-        speedFactor: nextStorage.adaptiveSpeedFactors[record.drillId] ?? prev.speedFactor,
+        tier: nextProfile.adaptiveTiers[record.drillId],
+        speedFactor: nextProfile.adaptiveSpeedFactors[record.drillId] ?? prev.speedFactor,
         precisionFactor:
-          nextStorage.adaptivePrecisionFactors[record.drillId] ?? prev.precisionFactor,
+          nextProfile.adaptivePrecisionFactors[record.drillId] ?? prev.precisionFactor,
       }));
     }
 
@@ -262,14 +293,15 @@ export default function App() {
       return;
     }
     const nextDrill = circuitStages[nextIdx].drillId;
+    const profile = getActiveProfileData(storage);
     setActiveStageIdx(nextIdx);
     setConfig({
       drillId: nextDrill,
       adaptiveMode: true,
-      tier: storage.adaptiveTiers[nextDrill],
+      tier: profile.adaptiveTiers[nextDrill],
       durationSec: circuitStages[nextIdx].durationSec,
-      speedFactor: storage.adaptiveSpeedFactors[nextDrill] ?? 1.0,
-      precisionFactor: storage.adaptivePrecisionFactors[nextDrill] ?? 1.0,
+      speedFactor: profile.adaptiveSpeedFactors[nextDrill] ?? 1.0,
+      precisionFactor: profile.adaptivePrecisionFactors[nextDrill] ?? 1.0,
     });
     setLastResult(null);
     setCountdown(3);
@@ -277,22 +309,74 @@ export default function App() {
   };
 
   const handleChangeRadarAxes = (axes: DrillId[]) => {
-    const clean = sanitizeSelectedRadarAxes(axes);
+    const clean = sanitizeSelectedRadarAxes(axes, supportedDrills);
     setStorage((prev) => {
-      const next = { ...prev, selectedRadarAxes: clean };
+      const curProfile = getActiveProfileData(prev);
+      const next: LabStorage = {
+        ...prev,
+        profiles: {
+          ...prev.profiles,
+          [prev.activeProfileId]: {
+            ...curProfile,
+            selectedRadarAxes: clean,
+          },
+        },
+      };
       saveLabStorage(next);
       return next;
     });
   };
 
-  const handleResetAllData = () => {
-    const fresh = createDefaultStorage();
-    saveLabStorage(fresh);
-    setStorage(fresh);
+  const handleResetProfileData = () => {
+    const next = resetActiveProfileData(storage);
+    setStorage(next);
+    setCircuitStages(buildInitialStages(next));
+    const nextProfile = getActiveProfileData(next);
+    setConfig((prev) => ({
+      ...prev,
+      tier: nextProfile.adaptiveTiers[prev.drillId],
+      speedFactor: nextProfile.adaptiveSpeedFactors[prev.drillId] ?? 1.0,
+      precisionFactor: nextProfile.adaptivePrecisionFactors[prev.drillId] ?? 1.0,
+    }));
   };
 
   const showWorkspace =
     activeView === 'studio' || (activeView === 'workout' && circuitModeActive);
+  const isRunLocked = runState === 'running' || runState === 'countdown';
+
+  const profileSwitcher = (
+    <div
+      role="group"
+      aria-label="Pointer input profile"
+      className="inline-flex flex-wrap items-center gap-1"
+    >
+      <span className="text-[11px] font-medium text-[var(--ea-text-muted)] mr-1 hidden sm:inline">
+        Input Profile
+      </span>
+      {INPUT_PROFILE_ORDER.map((pid) => {
+        const meta = INPUT_PROFILE_CATALOG[pid];
+        const Icon = PROFILE_ICONS[pid];
+        const active = storage.activeProfileId === pid;
+        return (
+          <button
+            key={pid}
+            type="button"
+            disabled={isRunLocked}
+            onClick={() => handleSelectProfile(pid)}
+            title={`${meta.label} — ${meta.ergonomicFocus}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              active
+                ? 'bg-[var(--ea-accent-soft)] text-[var(--ea-text)] border-[var(--ea-accent-border)]'
+                : 'bg-[var(--ea-surface)] text-[var(--ea-text-secondary)] border-[var(--ea-border)] hover:text-[var(--ea-text)]'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span>{meta.shortLabel}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--ea-bg)] text-[var(--ea-text)] transition-colors">
@@ -303,13 +387,14 @@ export default function App() {
         circuitActive={circuitModeActive && !circuitFinished}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 pt-4 pb-6 space-y-3">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-2.5 space-y-2.5">
         <ThemeBar
           mode={themePrefs.mode}
           darkPalette={themePrefs.darkPalette}
           isDarkActive={themeTokens.isDark}
           onChangeMode={handleChangeThemeMode}
           onSelectDarkPalette={handleSelectDarkPalette}
+          leftContent={profileSwitcher}
         />
 
         {activeView === 'workout' && !circuitModeActive && (
@@ -322,83 +407,82 @@ export default function App() {
         )}
 
         {showWorkspace && (
-          <div className="space-y-4">
-            <div className="flex flex-col lg:flex-row gap-4 items-stretch">
-              <ControlRail
-                mode={circuitModeActive ? 'daily' : 'freeplay'}
+          <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:h-[calc(100dvh-110px)] lg:min-h-[420px]">
+            <ControlRail
+              mode={circuitModeActive ? 'daily' : 'freeplay'}
+              config={config}
+              runState={runState}
+              supportedDrills={supportedDrills}
+              circuitStages={circuitModeActive ? circuitStages : undefined}
+              activeStageIndex={activeStageIdx}
+              onSelectDrill={handleSelectStudioDrill}
+              onUpdateConfig={handleUpdateConfig}
+              onStart={startCountdown}
+              onPause={() => setRunState('paused')}
+              onResume={() => setRunState('running')}
+              onReset={() => {
+                setLastResult(null);
+                setRunState('idle');
+              }}
+            />
+
+            {runState === 'summary' && lastResult ? (
+              <div className="flex-1 h-full min-h-[360px] overflow-y-auto bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-xl p-5 flex flex-col justify-center gap-4">
+                {circuitFinished && (
+                  <div className="max-w-2xl mx-auto w-full bg-[var(--ea-ok-soft)] border border-[var(--ea-ok-border)] rounded-xl p-4 flex items-center gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-[var(--ea-ok)] shrink-0" />
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--ea-text)]">
+                        Daily {circuitStages.length}-Stage Circuit Complete
+                      </p>
+                      <p className="text-xs text-[var(--ea-text-secondary)]">
+                        {INPUT_PROFILE_CATALOG[storage.activeProfileId].label} streak is now {activeProfile.dailyStreak} day
+                        {activeProfile.dailyStreak === 1 ? '' : 's'} and your adaptive tiers, tempo, and tightness have been calibrated.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <SessionSummaryPanel
+                  record={lastResult.record}
+                  isNewBest={lastResult.isNewBest}
+                  isDailyCircuit={circuitModeActive}
+                  hasNextStage={
+                    circuitModeActive && activeStageIdx < circuitStages.length - 1
+                  }
+                  onNextStage={handleAdvanceCircuitStage}
+                  onRetry={startCountdown}
+                  onViewProgress={() => {
+                    setCircuitModeActive(false);
+                    setRunState('idle');
+                    setActiveView('progress');
+                  }}
+                />
+              </div>
+            ) : (
+              <DrillCanvas
                 config={config}
                 runState={runState}
-                circuitStages={circuitModeActive ? circuitStages : undefined}
-                activeStageIndex={activeStageIdx}
-                onSelectDrill={handleSelectStudioDrill}
-                onUpdateConfig={handleUpdateConfig}
-                onStart={startCountdown}
-                onPause={() => setRunState('paused')}
-                onResume={() => setRunState('running')}
-                onReset={() => {
-                  setLastResult(null);
-                  setRunState('idle');
-                }}
+                mode={circuitModeActive ? 'daily' : 'freeplay'}
+                countdownValue={countdown}
+                themeTokens={themeTokens}
+                onLiveMetrics={NOOP_LIVE_METRICS}
+                onComplete={handleDrillComplete}
+                onRequestStart={startCountdown}
               />
-
-              {runState === 'summary' && lastResult ? (
-                <div className="flex-1 min-h-[460px] lg:min-h-[540px] bg-[var(--ea-surface-alt)] border border-[var(--ea-border)] rounded-xl p-6 flex flex-col justify-center gap-6">
-                  {circuitFinished && (
-                    <div className="max-w-2xl mx-auto w-full bg-[var(--ea-ok-soft)] border border-[var(--ea-ok-border)] rounded-xl p-4 flex items-center gap-3">
-                      <CheckCircle2 className="w-5 h-5 text-[var(--ea-ok)] shrink-0" />
-                      <div>
-                        <p className="text-sm font-semibold text-[var(--ea-text)]">
-                          Daily 5-Stage Circuit Complete
-                        </p>
-                        <p className="text-xs text-[var(--ea-text-secondary)]">
-                          Your daily streak is now {storage.dailyStreak} day
-                          {storage.dailyStreak === 1 ? '' : 's'} and your adaptive tiers, tempo, and tightness have been calibrated.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  <SessionSummaryPanel
-                    record={lastResult.record}
-                    isNewBest={lastResult.isNewBest}
-                    isDailyCircuit={circuitModeActive}
-                    hasNextStage={
-                      circuitModeActive && activeStageIdx < circuitStages.length - 1
-                    }
-                    onNextStage={handleAdvanceCircuitStage}
-                    onRetry={startCountdown}
-                    onViewProgress={() => {
-                      setCircuitModeActive(false);
-                      setRunState('idle');
-                      setActiveView('progress');
-                    }}
-                  />
-                </div>
-              ) : (
-                <DrillCanvas
-                  config={config}
-                  runState={runState}
-                  mode={circuitModeActive ? 'daily' : 'freeplay'}
-                  countdownValue={countdown}
-                  themeTokens={themeTokens}
-                  onLiveMetrics={setLiveMetrics}
-                  onComplete={handleDrillComplete}
-                  onRequestStart={startCountdown}
-                />
-              )}
-            </div>
-
-            <TelemetryStrip metrics={liveMetrics} />
+            )}
           </div>
         )}
 
-        {activeView === 'biomechanics' && <BiomechanicsView />}
+        {activeView === 'biomechanics' && (
+          <BiomechanicsView activeProfileId={storage.activeProfileId} />
+        )}
 
         {activeView === 'progress' && (
           <ProgressView
             storage={storage}
             onChangeRadarAxes={handleChangeRadarAxes}
-            onResetAllData={handleResetAllData}
+            onResetProfileData={handleResetProfileData}
           />
         )}
       </main>

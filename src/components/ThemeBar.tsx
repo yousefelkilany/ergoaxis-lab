@@ -14,6 +14,7 @@ interface ThemeBarProps {
   isDarkActive: boolean;
   onChangeMode: (mode: ThemeMode) => void;
   onSelectDarkPalette: (palette: DarkPaletteId) => void;
+  leftContent?: React.ReactNode;
 }
 
 const MODE_OPTIONS: {
@@ -32,6 +33,7 @@ export const ThemeBar: React.FC<ThemeBarProps> = ({
   isDarkActive,
   onChangeMode,
   onSelectDarkPalette,
+  leftContent,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -75,8 +77,9 @@ export const ThemeBar: React.FC<ThemeBarProps> = ({
     : `${mode === 'system' ? 'System · ' : ''}${activePaletteMeta?.label ?? 'Dark'}`;
 
   return (
-    <div className="flex justify-end">
-      <div ref={containerRef} className="relative">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">{leftContent}</div>
+      <div ref={containerRef} className="relative shrink-0">
         <button
           type="button"
           onClick={() => setOpen((prev) => !prev)}

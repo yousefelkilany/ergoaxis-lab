@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import type { DrillId, LabStorage } from '../types/ergo';
 import {
-  ALL_DRILL_ORDER,
   DRILL_CATALOG,
   exportSessionsAsCsv,
+  getActiveProfileData,
   getAxisMasteryMap,
   getPolygonShapeLabel,
+  getSupportedDrillsForProfile,
+  INPUT_PROFILE_CATALOG,
   isSessionQualifiedPass,
   sanitizeSelectedRadarAxes,
   selectSmartDailyCircuitDrills,
@@ -16,29 +18,33 @@ import { RadarAxisSelector, RadarChart } from './RadarChart';
 interface ProgressViewProps {
   storage: LabStorage;
   onChangeRadarAxes: (axes: DrillId[]) => void;
-  onResetAllData: () => void;
+  onResetProfileData: () => void;
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
   storage,
   onChangeRadarAxes,
-  onResetAllData,
+  onResetProfileData,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const profileData = getActiveProfileData(storage);
+  const profileMeta = INPUT_PROFILE_CATALOG[storage.activeProfileId];
+  const supportedDrills = getSupportedDrillsForProfile(storage.activeProfileId);
+
   const handleDownloadCsv = () => {
-    const csv = exportSessionsAsCsv(storage.sessions);
+    const csv = exportSessionsAsCsv(profileData.sessions, storage.activeProfileId);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ergoaxis_sessions_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `ergoaxis_${storage.activeProfileId}_${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
   // Build recent 20 sessions accuracy trend polyline (chronological left->right)
-  const trendSessions = [...storage.sessions].slice(0, 20).reverse();
+  const trendSessions = [...profileData.sessions].slice(0, 20).reverse();
   const chartW = 540;
   const chartH = 160;
   const accLine =
@@ -52,8 +58,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           .join(' ')
       : '';
 
-  const masteryMap = getAxisMasteryMap(storage.axisCalibrations);
-  const activeAxes = sanitizeSelectedRadarAxes(storage.selectedRadarAxes);
+  const masteryMap = getAxisMasteryMap(profileData.axisCalibrations);
+  const activeAxes = sanitizeSelectedRadarAxes(
+    profileData.selectedRadarAxes,
+    supportedDrills
+  );
   const activeSet = new Set(activeAxes);
   const shapeLabel = getPolygonShapeLabel(activeAxes.length);
   const todaysFive = selectSmartDailyCircuitDrills(storage);
@@ -63,17 +72,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[var(--ea-text)]">
-            Progress Log &amp; Calibration History
+            Progress Log · {profileMeta.label}
           </h1>
           <p className="text-sm text-[var(--ea-text-secondary)] mt-0.5">
-            Stored locally in your browser · {storage.sessions.length} recorded drills
+            Isolated local calibration for {profileMeta.label} · {profileData.sessions.length} recorded drills
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            disabled={storage.sessions.length === 0}
+            disabled={profileData.sessions.length === 0}
             onClick={handleDownloadCsv}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[var(--ea-text)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -88,14 +97,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[var(--ea-err)] bg-[var(--ea-surface)] border border-[var(--ea-border)] hover:bg-[var(--ea-surface-alt)] rounded-lg transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Reset Local Data</span>
+              <span>Reset {profileMeta.shortLabel} Data</span>
             </button>
           ) : (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
-                  onResetAllData();
+                  onResetProfileData();
                   setConfirmReset(false);
                 }}
                 className="px-3 py-2 text-xs font-semibold text-white bg-[var(--ea-err)] hover:opacity-90 rounded-lg cursor-pointer"
@@ -129,17 +138,19 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             <RadarChart
               values={masteryMap}
               selectedAxes={activeAxes}
+              allowedDrills={supportedDrills}
               size={260}
             />
           </div>
           <RadarAxisSelector
             selectedAxes={activeAxes}
             todaysFive={todaysFive}
+            allowedDrills={supportedDrills}
             onChangeAxes={onChangeRadarAxes}
           />
           <div className="w-full space-y-1.5 pt-3 border-t border-[var(--ea-border-subtle)] text-xs font-mono tabular-nums">
-            {ALL_DRILL_ORDER.map((id) => {
-              const cal = storage.axisCalibrations[id];
+            {supportedDrills.map((id) => {
+              const cal = profileData.axisCalibrations[id];
               const isSelected = activeSet.has(id);
               return (
                 <div
@@ -158,7 +169,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     <span className="text-[11px] text-[var(--ea-text-muted)] ml-1.5">
                       {cal.masteryPct > 0
                         ? `(T${cal.tier.toFixed(0)} · ${cal.speedFactor.toFixed(1)}x/${cal.precisionFactor.toFixed(1)}x)`
-                        : `(Next T${storage.adaptiveTiers[id]} · ${(storage.adaptiveSpeedFactors?.[id] ?? 1).toFixed(1)}x/${(storage.adaptivePrecisionFactors?.[id] ?? 1).toFixed(1)}x)`}
+                        : `(Next T${profileData.adaptiveTiers[id]} · ${(profileData.adaptiveSpeedFactors?.[id] ?? 1).toFixed(1)}x/${(profileData.adaptivePrecisionFactors?.[id] ?? 1).toFixed(1)}x)`}
                     </span>
                   </span>
                 </div>
@@ -179,7 +190,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
           {trendSessions.length < 2 ? (
             <div className="h-44 rounded-lg bg-[var(--ea-surface-alt)] border border-[var(--ea-border-subtle)] flex items-center justify-center text-xs text-[var(--ea-text-muted)]">
-              Complete at least two drills to plot your accuracy curve.
+              Complete at least two drills on {profileMeta.label} to plot your accuracy curve.
             </div>
           ) : (
             <div className="w-full overflow-x-auto">
@@ -241,11 +252,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           {/* Personal Bests Summary */}
           <div className="border-t border-[var(--ea-border)] pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ea-text-muted)] mb-3">
-              Personal Bests by Drill (All 8 Axes)
+              Personal Bests ({supportedDrills.length} Active Axes)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {ALL_DRILL_ORDER.map((id) => {
-                const best = storage.personalBests[id];
+              {supportedDrills.map((id) => {
+                const best = profileData.personalBests[id];
                 return (
                   <div
                     key={id}
@@ -283,13 +294,13 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       <section className="bg-[var(--ea-surface)] border border-[var(--ea-border)] rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--ea-border)]">
           <h2 className="text-base font-semibold text-[var(--ea-text)]">
-            Recent Drill Log
+            Recent Drill Log ({profileMeta.label})
           </h2>
         </div>
 
-        {storage.sessions.length === 0 ? (
+        {profileData.sessions.length === 0 ? (
           <div className="p-8 text-center text-sm text-[var(--ea-text-muted)]">
-            No completed sessions yet. Start the Daily Circuit or try a Freeplay drill to build your calibration history.
+            No completed sessions for {profileMeta.label} yet. Start the Daily Circuit or practice a drill to build this profile&apos;s history.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -309,7 +320,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--ea-border-subtle)]">
-                {storage.sessions.slice(0, 25).map((s) => {
+                {profileData.sessions.slice(0, 25).map((s) => {
                   const passed = isSessionQualifiedPass(s);
                   return (
                     <tr key={s.id} className="hover:bg-[var(--ea-surface-alt)]/60">
